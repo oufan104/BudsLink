@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.3.0",
+          "buildVersion": "6",
+          "date": "2026-12-31T13:29:18Z",
+          "localizedDescription": "V1.3.0: Fix interactive widget/background BLE execution (drop MAIN_APP strip, add audio bg mode, 300ms flush delay, ActivityKit state sync for widgets)",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.3.0-b6/BudsLink.ipa",
+          "size": 2438928,
+          "sha256": "5c03900a50c68f5872e4e5645dc5fe38007f3d8cb293da7b02383cadf9e92a11",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.2.2",
           "buildVersion": "5",
           "date": "2026-12-31T13:03:58Z",
