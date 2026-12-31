@@ -24,7 +24,28 @@ public enum ANCModeAppEnum: String, AppEnum {
     }
 }
 
-// MARK: - 双进程均可直接执行 CoreBluetooth 发包（无论主 App 后台还是 Widget Extension 进程）
+public enum FindBudsTargetAppEnum: String, AppEnum {
+    case both
+    case left
+    case right
+
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation = "查找目标"
+    public static var caseDisplayRepresentations: [FindBudsTargetAppEnum: DisplayRepresentation] = [
+        .both: "两侧耳机",
+        .left: "仅左侧",
+        .right: "仅右侧"
+    ]
+
+    public var target: FindBudsTarget {
+        switch self {
+        case .both: return .both
+        case .left: return .left
+        case .right: return .right
+        }
+    }
+}
+
+// MARK: - 灵动岛与锁屏专用（AudioPlaybackIntent：在主 App 进程执行，直接同步灵动岛）
 
 public struct SetANCIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "设置聆听模式"
@@ -107,6 +128,205 @@ public struct ToggleSpatialIntent: AudioPlaybackIntent {
     public func perform() async throws -> some IntentResult {
         let current = SharedStore.loadState().spatialAudio
         _ = await BudsBLEManager.shared.sendOneShotCommand(.setSpatial(!current), timeout: 5.0)
+        return .result()
+    }
+}
+
+// MARK: - 桌面小组件专用（普通 AppIntent：在 Widget Extension 进程内执行，读写扩展自身 UserDefaults 立即刷新）
+
+public struct WidgetSetANCIntent: AppIntent {
+    public static var title: LocalizedStringResource = "小组件切换聆听模式"
+    public static var description = IntentDescription("直接在小组件扩展进程内切换聆听模式并即时更新蓝块状态。")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "模式")
+    public var mode: ANCModeAppEnum
+
+    public init() {
+        self.mode = .anc
+    }
+
+    public init(mode: ANCModeAppEnum) {
+        self.mode = mode
+    }
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(mode.mode), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct WidgetFindBudsIntent: AppIntent {
+    public static var title: LocalizedStringResource = "查找耳机响铃"
+    public static var description = IntentDescription("切换左耳、右耳或双耳查找响铃状态。")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "目标")
+    public var target: FindBudsTargetAppEnum
+
+    public init() {
+        self.target = .both
+    }
+
+    public init(target: FindBudsTargetAppEnum) {
+        self.target = target
+    }
+
+    public func perform() async throws -> some IntentResult {
+        let state = SharedStore.loadState()
+        let isCurrentlyRinging: Bool
+        switch target {
+        case .both: isCurrentlyRinging = state.isRingingBoth
+        case .left: isCurrentlyRinging = state.ringingLeft
+        case .right: isCurrentlyRinging = state.ringingRight
+        }
+        _ = await BudsBLEManager.shared.sendOneShotCommand(
+            .setFindBuds(target: target.target, ringing: !isCurrentlyRinging),
+            timeout: 5.0
+        )
+        return .result()
+    }
+}
+
+// MARK: - 控制中心专用动态开关（SetValueIntent -> 苹果原生 ControlWidgetToggle 2x1 / 1x1）
+
+public struct SetQuickANCTransIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "降噪 / 通透切换"
+    public static var description = IntentDescription("开启切至深度降噪，关闭切至环境增强通透。")
+
+    @Parameter(title: "深度降噪")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        let action: BudsCommandAction = value
+            ? .setANCWithLevel(.deep)
+            : .setTransparencyWithSubMode(.ambientEnhance)
+        _ = await BudsBLEManager.shared.sendOneShotCommand(action, timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetTransparencySubModeIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "通透增强模式"
+    public static var description = IntentDescription("开启切至人声增强通透，关闭切至环境增强通透。")
+
+    @Parameter(title: "人声增强")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        let sub: TransparencySubMode = value ? .voiceEnhance : .ambientEnhance
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setTransparencyWithSubMode(sub), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetANCLevelIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "降噪强度"
+    public static var description = IntentDescription("开启切至深度降噪，关闭切至轻度降噪。")
+
+    @Parameter(title: "深度降噪")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        let level: ANCLevel = value ? .deep : .light
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANCWithLevel(level), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetRecordingIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "耳机独立录音"
+    public static var description = IntentDescription("开启或停止小米耳机内置存储独立录音。")
+
+    @Parameter(title: "正在录音")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setRecording(value), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetFindBothIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "查找两侧耳机"
+    public static var description = IntentDescription("开启或停止双耳查找响铃。")
+
+    @Parameter(title: "响铃中")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setFindBuds(target: .both, ringing: value), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetFindLeftIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "查找左耳"
+    public static var description = IntentDescription("开启或停止仅左耳查找响铃。")
+
+    @Parameter(title: "响铃中")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setFindBuds(target: .left, ringing: value), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetFindRightIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "查找右耳"
+    public static var description = IntentDescription("开启或停止仅右耳查找响铃。")
+
+    @Parameter(title: "响铃中")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setFindBuds(target: .right, ringing: value), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetSpatialControlIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "沉浸声开关"
+    public static var description = IntentDescription("开启或关闭 Xiaomi Buds 5 Pro Wi-Fi 空间沉浸声。")
+
+    @Parameter(title: "开启沉浸声")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setSpatial(value), timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetHarmanMasterControlIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "哈曼大师调音"
+    public static var description = IntentDescription("开启切至哈曼大师，关闭切至 Harman AudioEFX。")
+
+    @Parameter(title: "哈曼大师")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        let eq: EQMode = value ? .harmanMaster : .audioEFX
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setEQ(eq), timeout: 5.0)
         return .result()
     }
 }

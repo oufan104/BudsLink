@@ -60,6 +60,7 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         SharedStore.saveState(state)
         if reloadWidgets {
             WidgetCenter.shared.reloadAllTimelines()
+            ControlCenter.shared.reloadAllControls()
         }
         syncLiveActivities()
     }
@@ -154,6 +155,56 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         case .setANC(let mode):
             frame = BudsProtocol.cmdSetANC(mode, sn: sn)
             state.ancMode = mode
+        case .setANCWithLevel(let level):
+            frame = BudsProtocol.cmdSetANC(.anc, sn: sn)
+            state.ancMode = .anc
+            state.ancLevel = level
+            state.adaptiveANC = false
+            let subFrame = BudsProtocol.cmdSetANCSubMode(level, sn: nextSN())
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                guard let self, let p = self.peripheral, let w = self.writeChar else { return }
+                p.writeValue(subFrame, for: w, type: .withoutResponse)
+                self.appendLog("TX", BudsProtocol.hexString(subFrame))
+            }
+        case .setTransparencyWithSubMode(let sub):
+            frame = BudsProtocol.cmdSetANC(.transparency, sn: sn)
+            state.ancMode = .transparency
+            state.transparencySubMode = sub
+            let subFrame = BudsProtocol.cmdSetTransparencySubMode(sub, sn: nextSN())
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                guard let self, let p = self.peripheral, let w = self.writeChar else { return }
+                p.writeValue(subFrame, for: w, type: .withoutResponse)
+                self.appendLog("TX", BudsProtocol.hexString(subFrame))
+            }
+        case .setAdaptiveANC(let enabled):
+            if enabled && state.ancMode != .anc {
+                frame = BudsProtocol.cmdSetANC(.anc, sn: sn)
+                state.ancMode = .anc
+                state.adaptiveANC = true
+                let adaptiveFrame = BudsProtocol.cmdSetAdaptiveANC(true, sn: nextSN())
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                    guard let self, let p = self.peripheral, let w = self.writeChar else { return }
+                    p.writeValue(adaptiveFrame, for: w, type: .withoutResponse)
+                    self.appendLog("TX", BudsProtocol.hexString(adaptiveFrame))
+                }
+            } else {
+                frame = BudsProtocol.cmdSetAdaptiveANC(enabled, sn: sn)
+                state.adaptiveANC = enabled
+            }
+        case .setRecording(let start):
+            frame = BudsProtocol.cmdSetRecording(start, sn: sn)
+            state.isRecording = start
+        case .setFindBuds(let target, let ringing):
+            frame = BudsProtocol.cmdSetFindBuds(target: target, ringing: ringing, sn: sn)
+            switch target {
+            case .left:
+                state.ringingLeft = ringing
+            case .right:
+                state.ringingRight = ringing
+            case .both:
+                state.ringingLeft = ringing
+                state.ringingRight = ringing
+            }
         case .setEQ(let mode):
             frame = BudsProtocol.cmdSetEQ(mode, sn: sn)
             state.eqMode = mode
@@ -178,10 +229,34 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         // Optimistic shared state update first so UI responds instantly
         await MainActor.run {
             switch action {
-            case .setANC(let m): state.ancMode = m
-            case .setEQ(let e): state.eqMode = e
-            case .setSpatial(let s): state.spatialAudio = s
-            case .queryStatus: break
+            case .setANC(let m):
+                state.ancMode = m
+            case .setANCWithLevel(let level):
+                state.ancMode = .anc
+                state.ancLevel = level
+                state.adaptiveANC = false
+            case .setTransparencyWithSubMode(let sub):
+                state.ancMode = .transparency
+                state.transparencySubMode = sub
+            case .setAdaptiveANC(let enabled):
+                state.adaptiveANC = enabled
+                if enabled { state.ancMode = .anc }
+            case .setRecording(let start):
+                state.isRecording = start
+            case .setFindBuds(let target, let ringing):
+                switch target {
+                case .left: state.ringingLeft = ringing
+                case .right: state.ringingRight = ringing
+                case .both:
+                    state.ringingLeft = ringing
+                    state.ringingRight = ringing
+                }
+            case .setEQ(let e):
+                state.eqMode = e
+            case .setSpatial(let s):
+                state.spatialAudio = s
+            case .queryStatus:
+                break
             }
             state.lastUpdated = Date()
             commitState(reloadWidgets: true)
@@ -191,14 +266,14 @@ public final class BudsBLEManager: NSObject, ObservableObject {
             await MainActor.run {
                 self.send(action)
             }
-            // 先等 ActivityKit 状态真正落盘，再刷新桌面小组件，彻底消除胶囊蓝块滞后/不动
             await syncLiveActivitiesAsync()
             await MainActor.run {
                 SharedStore.saveState(self.state)
                 WidgetCenter.shared.reloadAllTimelines()
+                ControlCenter.shared.reloadAllControls()
             }
-            // 给 CoreBluetooth 留出 300ms 缓冲，避免后台 Intent 立即退出导致空中丢包
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            // 给 CoreBluetooth 留出 420ms 缓冲（覆盖 60ms 子档位第二包），避免后台 Intent 立即退出导致空中丢包
+            try? await Task.sleep(nanoseconds: 420_000_000)
             return true
         }
 
@@ -216,14 +291,14 @@ public final class BudsBLEManager: NSObject, ObservableObject {
                 }
             }
         }
-        // 无论是否冷启动连接成功，都确保 ActivityKit 更新完毕后再触发小组件刷新
         await syncLiveActivitiesAsync()
         await MainActor.run {
             SharedStore.saveState(self.state)
             WidgetCenter.shared.reloadAllTimelines()
+            ControlCenter.shared.reloadAllControls()
         }
         if sent {
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            try? await Task.sleep(nanoseconds: 420_000_000)
         }
         return sent
     }
@@ -356,8 +431,14 @@ extension BudsBLEManager: CBPeripheralDelegate {
         }
         if writeChar != nil && notifyChar != nil {
             state.connectionSource = "AF00 · 已连接"
-            send(.queryStatus)
-            flushPendingWithReadyCharacteristic()
+            if !pendingOneShot.isEmpty {
+                flushPendingWithReadyCharacteristic()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    self?.send(.queryStatus)
+                }
+            } else {
+                send(.queryStatus)
+            }
         }
     }
 

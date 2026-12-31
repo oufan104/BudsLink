@@ -134,6 +134,10 @@ struct ContentView: View {
 
                     dualAudioTiles
 
+                    recordingCard
+
+                    findBudsCard
+
                     systemCard
 
                     if showLogs {
@@ -343,9 +347,284 @@ struct ContentView: View {
                     }
                 }
             }
+
+            if ble.state.ancMode == .transparency {
+                Divider().background(.white.opacity(0.08))
+                transparencySubModeBar
+            } else if ble.state.ancMode == .anc {
+                Divider().background(.white.opacity(0.08))
+                ancDepthControls
+            }
         }
         .padding(14)
         .liquidGlassCard(cornerRadius: 24)
+        .animation(.easeInOut(duration: 0.22), value: ble.state.ancMode)
+    }
+
+    private var transparencySubModeBar: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("通透增强")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.65))
+                Spacer()
+                Text(ble.state.transparencySubMode.label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.cyan)
+            }
+            HStack(spacing: 6) {
+                ForEach(TransparencySubMode.allCases, id: \.rawValue) { sub in
+                    let isActive = ble.state.transparencySubMode == sub
+                    Button {
+                        haptic(.light)
+                        ble.send(.setTransparencyWithSubMode(sub))
+                    } label: {
+                        Text(sub.label)
+                            .font(.system(size: 12, weight: isActive ? .semibold : .medium))
+                            .foregroundStyle(isActive ? .white : Color(white: 0.72))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule().fill(isActive ? Self.appleBlue.opacity(0.85) : .white.opacity(0.08))
+                            )
+                            .overlay(
+                                Capsule().stroke(isActive ? .white.opacity(0.28) : .white.opacity(0.1), lineWidth: 0.6)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var ancDepthControls: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 8) {
+                HStack {
+                    Text("降噪强度")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Color(white: 0.65))
+                    Spacer()
+                    Text(ble.state.adaptiveANC ? "自适应调节中" : ble.state.ancLevel.label)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Self.appleBlue)
+                }
+                HStack(spacing: 6) {
+                    ForEach(ANCLevel.allCases, id: \.rawValue) { level in
+                        let isActive = !ble.state.adaptiveANC && ble.state.ancLevel == level
+                        Button {
+                            haptic(.light)
+                            ble.send(.setANCWithLevel(level))
+                        } label: {
+                            Text(level.shortLabel)
+                                .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                                .foregroundStyle(isActive ? .white : Color(white: 0.72))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(
+                                    Capsule().fill(isActive ? Self.appleBlue.opacity(0.85) : .white.opacity(0.08))
+                                )
+                                .overlay(
+                                    Capsule().stroke(isActive ? .white.opacity(0.28) : .white.opacity(0.1), lineWidth: 0.6)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform.badge.magnifyingglass")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(ble.state.adaptiveANC ? Self.appleBlue : Color(white: 0.65))
+                    Text("自适应降噪")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { ble.state.adaptiveANC },
+                    set: { val in
+                        haptic(.light)
+                        ble.send(.setAdaptiveANC(val))
+                    }
+                ))
+                .labelsHidden()
+                .tint(Self.appleBlue)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private var recordingCard: some View {
+        let recording = ble.state.isRecording
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text("耳机独立录音")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(recording ? Color.red : Color(white: 0.45))
+                            .frame(width: 6, height: 6)
+                        Text(recording ? "正在录音" : "未录音")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(recording ? Color.red : Color(white: 0.56))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule().fill(recording ? Color.red.opacity(0.18) : .white.opacity(0.08))
+                    )
+                }
+                Text("录音保存在耳机内置存储，稍后可在小米耳机 App 导入")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color(white: 0.56))
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                haptic(.medium)
+                ble.send(.setRecording(!recording))
+            } label: {
+                ZStack {
+                    Circle()
+                        .stroke(recording ? Color.red.opacity(0.55) : .white.opacity(0.28), lineWidth: 2.2)
+                        .frame(width: 50, height: 50)
+                    if recording {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.red)
+                            .frame(width: 19, height: 19)
+                    } else {
+                        Circle()
+                            .fill(Color.red)
+                            .frame(width: 38, height: 38)
+                    }
+                }
+                .animation(.spring(response: 0.25, dampingFraction: 0.72), value: recording)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .liquidGlassCard(cornerRadius: 22, tint: recording ? Color.red.opacity(0.2) : nil)
+    }
+
+    private var findBudsCard: some View {
+        let appleOrange = Color(red: 1.0, green: 0.58, blue: 0.0)
+        return VStack(spacing: 11) {
+            HStack {
+                HStack(spacing: 6) {
+                    Image(systemName: "bell.and.waves.left.and.right.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(ble.state.isRingingAny ? appleOrange : Self.appleBlue)
+                    Text("查找耳机")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Text("请勿在佩戴时响铃")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color(white: 0.5))
+            }
+
+            Button {
+                haptic(.medium)
+                ble.send(.setFindBuds(target: .both, ringing: !ble.state.isRingingBoth))
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .fill(ble.state.isRingingBoth ? appleOrange : Self.appleBlue.opacity(0.24))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: "bell.and.waves.left.and.right.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("两侧耳机")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Text(ble.state.isRingingBoth ? "响铃中 · 点击停止" : "点击播放提示音")
+                            .font(.system(size: 11))
+                            .foregroundStyle(ble.state.isRingingBoth ? appleOrange : Color(white: 0.6))
+                    }
+                    Spacer()
+                    Image(systemName: ble.state.isRingingBoth ? "stop.fill" : "play.fill")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(ble.state.isRingingBoth ? appleOrange : Color(white: 0.65))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(ble.state.isRingingBoth ? appleOrange.opacity(0.2) : .white.opacity(0.07))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(ble.state.isRingingBoth ? appleOrange.opacity(0.6) : .white.opacity(0.12), lineWidth: 0.7)
+                )
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 10) {
+                findSideButton(
+                    title: "仅左侧",
+                    symbol: "l.circle.fill",
+                    isRinging: ble.state.ringingLeft,
+                    action: {
+                        haptic(.medium)
+                        ble.send(.setFindBuds(target: .left, ringing: !ble.state.ringingLeft))
+                    }
+                )
+                findSideButton(
+                    title: "仅右侧",
+                    symbol: "r.circle.fill",
+                    isRinging: ble.state.ringingRight,
+                    action: {
+                        haptic(.medium)
+                        ble.send(.setFindBuds(target: .right, ringing: !ble.state.ringingRight))
+                    }
+                )
+            }
+        }
+        .padding(14)
+        .liquidGlassCard(cornerRadius: 24, tint: ble.state.isRingingAny ? appleOrange.opacity(0.18) : nil)
+    }
+
+    private func findSideButton(title: String, symbol: String, isRinging: Bool, action: @escaping () -> Void) -> some View {
+        let appleOrange = Color(red: 1.0, green: 0.58, blue: 0.0)
+        return Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(isRinging ? appleOrange : Self.appleBlue)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(isRinging ? "响铃中" : "点击响铃")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(isRinging ? appleOrange : Color(white: 0.56))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(isRinging ? appleOrange.opacity(0.2) : .white.opacity(0.07))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .stroke(isRinging ? appleOrange.opacity(0.6) : .white.opacity(0.12), lineWidth: 0.7)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var dualAudioTiles: some View {
@@ -483,9 +762,10 @@ struct ContentView: View {
 
             if showGuide {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("1. 控制中心：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，把「通透模式」「降噪」「关闭」3 个原生图标按钮并排摆在音量条下方（可再放一个沉浸声凑满 4 格一排）。")
-                    Text("2. 自动弹灵动岛不留前台：快捷指令自动化里，在「在灵动岛显示耳机状态」后面再加一个系统动作「前往主屏幕」，连耳机后 0.3 秒闪建灵动岛并自动退回桌面。")
-                    Text("3. 操作按钮：设置 -> 操作按钮 -> 快捷指令 -> 选择「循环切换聆听模式」。")
+                    Text("1. 控制中心 2×1 长条开关：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，把「降噪 / 通透」「通透增强」「降噪强度」「耳机独立录音」在编辑模式拖右下角拉成 2×1 液态玻璃长条开关。")
+                    Text("2. 控制中心拼装 2×2 查找模块：上面放一个拉成 2×1 的「查找双耳」，下面并排两个 1×1「查找左耳」「查找右耳」。")
+                    Text("3. 主屏幕桌面：长按桌面 -> + -> BudsLink，可添加「耳机状态 (4×2)」与全新「查找耳机 (2×2)」卡片。")
+                    Text("4. 自动弹灵动岛：快捷指令自动化里，在「在灵动岛显示耳机状态」后紧跟「前往主屏幕」。")
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(Color(white: 0.65))
@@ -531,7 +811,7 @@ struct ContentView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.white)
                     Spacer()
-                    Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0")")
+                    Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0")")
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(Color(white: 0.52))
                     Image(systemName: "chevron.right")

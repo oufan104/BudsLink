@@ -35,6 +35,26 @@ public enum BudsProtocol {
         buildFrame(opcode: 0x08, sn: sn, payload: [0x02, 0x04, mode.rawValue])
     }
 
+    public static func cmdSetANCSubMode(_ level: ANCLevel, sn: UInt8) -> Data {
+        buildFrame(opcode: 0xF2, sn: sn, payload: [0x04, 0x00, 0x0B, 0x01, level.rawValue])
+    }
+
+    public static func cmdSetTransparencySubMode(_ sub: TransparencySubMode, sn: UInt8) -> Data {
+        buildFrame(opcode: 0xF2, sn: sn, payload: [0x04, 0x00, 0x0B, 0x02, sub.rawValue])
+    }
+
+    public static func cmdSetAdaptiveANC(_ enabled: Bool, sn: UInt8) -> Data {
+        buildFrame(opcode: 0xF2, sn: sn, payload: [0x03, 0x00, 0x25, enabled ? 0x01 : 0x00])
+    }
+
+    public static func cmdSetRecording(_ start: Bool, sn: UInt8) -> Data {
+        buildFrame(opcode: 0xF2, sn: sn, payload: [0x05, 0x00, 0x4B, start ? 0x01 : 0x02, 0xFF, 0x00])
+    }
+
+    public static func cmdSetFindBuds(target: FindBudsTarget, ringing: Bool, sn: UInt8) -> Data {
+        buildFrame(opcode: 0xF2, sn: sn, payload: [0x04, 0x00, 0x09, ringing ? 0x01 : 0x00, target.rawValue])
+    }
+
     public static func cmdSetEQ(_ mode: EQMode, sn: UInt8) -> Data {
         buildFrame(opcode: 0xF2, sn: sn, payload: [0x03, 0x00, 0x07, mode.rawValue])
     }
@@ -44,8 +64,8 @@ public enum BudsProtocol {
     }
 
     public static func cmdQueryAudioState(sn: UInt8) -> Data {
-        // Query Prop 0x07 (EQ) and Prop 0x1E (Spatial Audio)
-        buildFrame(opcode: 0xF3, sn: sn, payload: [0x00, 0x07, 0x00, 0x1E])
+        // Query Prop 0x07 (EQ), 0x1E (Spatial), 0x0B (ANC/Trans submode), 0x25 (Adaptive ANC), 0x44 (Recording)
+        buildFrame(opcode: 0xF3, sn: sn, payload: [0x00, 0x07, 0x00, 0x1E, 0x00, 0x0B, 0x00, 0x25, 0x00, 0x44])
     }
 
     // MARK: - Advertisement Battery Decoder
@@ -202,6 +222,34 @@ public enum BudsProtocol {
                 case 0x0B:
                     if let mode = ANCMode(rawValue: propVal) {
                         state.ancMode = mode
+                        if v.count >= 3 {
+                            if mode == .anc {
+                                state.ancLevel = ANCLevel.from(raw: v[2])
+                            } else if mode == .transparency, let sub = TransparencySubMode(rawValue: v[2]) {
+                                state.transparencySubMode = sub
+                            }
+                        }
+                    }
+                case 0x25:
+                    state.adaptiveANC = (propVal == 0x01)
+                case 0x44:
+                    if v.count >= 3 {
+                        state.isRecording = (v[2] == 0x02)
+                    }
+                case 0x09:
+                    if v.count >= 3 {
+                        let ringing = (v[1] == 0x01)
+                        switch v[2] {
+                        case 0x01:
+                            state.ringingLeft = ringing
+                        case 0x02:
+                            state.ringingRight = ringing
+                        case 0x03:
+                            state.ringingLeft = ringing
+                            state.ringingRight = ringing
+                        default:
+                            break
+                        }
                     }
                 default:
                     break
