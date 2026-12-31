@@ -529,7 +529,7 @@ private struct AudioFeatureTile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
+        .background {
             ZStack {
                 Color(red: 28/255, green: 28/255, blue: 30/255).opacity(0.84)
                 if isActive {
@@ -539,9 +539,9 @@ private struct AudioFeatureTile: View {
                         endPoint: .bottomTrailing
                     )
                 }
-            },
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(isActive ? appleBlue.opacity(0.48) : .white.opacity(0.09), lineWidth: 0.9)
