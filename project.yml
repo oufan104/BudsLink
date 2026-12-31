@@ -25,17 +25,14 @@ targets:
     sources:
       - path: BudsLink
       - path: Shared
-    info:
-      path: BudsLink/Info.plist
-    entitlements:
-      path: BudsLink/BudsLink.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.oufan.budslink
         PRODUCT_NAME: BudsLink
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: BudsLink/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BudsLink/BudsLink.entitlements
         GENERATE_INFOPLIST_FILE: "NO"
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         SWIFT_EMIT_LOC_STRINGS: "NO"
     dependencies:
       - target: BudsLinkWidgets
@@ -48,14 +45,12 @@ targets:
     sources:
       - path: BudsLinkWidgets
       - path: Shared
-    info:
-      path: BudsLinkWidgets/Info.plist
-    entitlements:
-      path: BudsLinkWidgets/BudsLinkWidgets.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.oufan.budslink.widgets
         PRODUCT_NAME: BudsLinkWidgets
+        INFOPLIST_FILE: BudsLinkWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BudsLinkWidgets/BudsLinkWidgets.entitlements
         GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
