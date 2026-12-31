@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2.2"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: "6"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
@@ -45,10 +45,7 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: BudsLinkWidgets
-      - path: Shared/BudsModels.swift
-      - path: Shared/SharedStore.swift
-      - path: Shared/BudsIntents.swift
-      - path: Shared/ListeningModeIcon.swift
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.oufan.budslink.widgets

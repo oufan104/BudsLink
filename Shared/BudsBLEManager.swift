@@ -167,7 +167,7 @@ public final class BudsBLEManager: NSObject, ObservableObject {
     }
 
     // One-shot command helper for AppIntents (Control Center / Widgets / Action Button)
-    public func sendOneShotCommand(_ action: BudsCommandAction, timeout: TimeInterval = 4.0) async -> Bool {
+    public func sendOneShotCommand(_ action: BudsCommandAction, timeout: TimeInterval = 5.0) async -> Bool {
         // Optimistic shared state update first so UI responds instantly
         await MainActor.run {
             switch action {
@@ -183,11 +183,14 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         if writeChar != nil, peripheral?.state == .connected {
             await MainActor.run {
                 self.send(action)
+                self.commitState(reloadWidgets: true)
             }
+            // 给 CoreBluetooth 留出 300ms 缓冲，避免后台 Intent 立即退出导致空中丢包
+            try? await Task.sleep(nanoseconds: 300_000_000)
             return true
         }
 
-        return await withCheckedContinuation { continuation in
+        let sent = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             DispatchQueue.main.async {
                 let id = UUID()
                 self.pendingOneShot[id] = (action: action, continuation: continuation)
@@ -201,6 +204,11 @@ public final class BudsBLEManager: NSObject, ObservableObject {
                 }
             }
         }
+        if sent {
+            // 确保蓝牙帧真正发出再让系统挂起进程
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        return sent
     }
 
     private func flushPendingIfTimedOut() {

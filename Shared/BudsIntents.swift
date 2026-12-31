@@ -24,7 +24,7 @@ public enum ANCModeAppEnum: String, AppEnum {
     }
 }
 
-// MARK: - 使用 AudioPlaybackIntent 强制 iOS 18 将按钮点击路由至主 App 后台进程执行 CoreBluetooth
+// MARK: - 双进程均可直接执行 CoreBluetooth 发包（无论主 App 后台还是 Widget Extension 进程）
 
 public struct SetANCIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "设置聆听模式"
@@ -43,9 +43,7 @@ public struct SetANCIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult {
-        #if MAIN_APP
         _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(mode.mode), timeout: 5.0)
-        #endif
         return .result()
     }
 }
@@ -58,7 +56,6 @@ public struct CycleANCIntent: AudioPlaybackIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        #if MAIN_APP
         let current = SharedStore.loadState().ancMode
         let next: ANCMode
         switch current {
@@ -67,7 +64,6 @@ public struct CycleANCIntent: AudioPlaybackIntent {
         case .off: next = .transparency
         }
         _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(next), timeout: 5.0)
-        #endif
         return .result()
     }
 }
@@ -80,11 +76,9 @@ public struct ToggleTransparencyIntent: AudioPlaybackIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        #if MAIN_APP
         let current = SharedStore.loadState().ancMode
         let target: ANCMode = (current == .transparency) ? .anc : .transparency
         _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(target), timeout: 5.0)
-        #endif
         return .result()
     }
 }
@@ -97,10 +91,8 @@ public struct ToggleEQIntent: AudioPlaybackIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        #if MAIN_APP
         let current = SharedStore.loadState().eqMode
         _ = await BudsBLEManager.shared.sendOneShotCommand(.setEQ(current.toggled), timeout: 5.0)
-        #endif
         return .result()
     }
 }
@@ -113,10 +105,8 @@ public struct ToggleSpatialIntent: AudioPlaybackIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        #if MAIN_APP
         let current = SharedStore.loadState().spatialAudio
         _ = await BudsBLEManager.shared.sendOneShotCommand(.setSpatial(!current), timeout: 5.0)
-        #endif
         return .result()
     }
 }
@@ -129,18 +119,26 @@ public struct StartLiveActivityIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        #if MAIN_APP
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             return .result()
         }
         let state = BudsBLEManager.shared.state
+        let contentState = BudsActivityAttributes.ContentState(from: state)
+        if let existing = Activity<BudsActivityAttributes>.activities.first {
+            await existing.update(ActivityContent(state: contentState, staleDate: nil))
+        } else {
+            let attributes = BudsActivityAttributes(deviceName: state.deviceName)
+            _ = try? Activity<BudsActivityAttributes>.request(
+                attributes: attributes,
+                content: ActivityContent(state: contentState, staleDate: nil),
+                pushType: nil
+            )
+        }
         await MainActor.run {
-            LiveActivityManager.startOrUpdate(with: state)
             if BudsBLEManager.shared.bluetoothState == .poweredOn {
                 BudsBLEManager.shared.startDiscoveryAndConnect()
             }
         }
-        #endif
         return .result()
     }
 }

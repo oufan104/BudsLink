@@ -174,6 +174,7 @@ private struct ListeningModeCapsuleBar: View {
                                     )
                             }
                         }
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -207,6 +208,25 @@ struct BudsTimelineEntry: TimelineEntry {
 }
 
 struct BudsTimelineProvider: TimelineProvider {
+    /// 零 App Groups 跨进程同步：优先借道 ActivityKit 读取主 App 实时推送的灵动岛状态
+    private func resolveCurrentState() -> BudsState {
+        var state = SharedStore.loadState()
+        if let activity = Activity<BudsActivityAttributes>.activities.first {
+            let live = activity.content.state
+            state.leftBattery = live.leftBattery ?? state.leftBattery
+            state.rightBattery = live.rightBattery ?? state.rightBattery
+            state.caseBattery = live.caseBattery ?? state.caseBattery
+            state.eqMode = live.eqMode
+            state.spatialAudio = live.spatialAudio
+            state.isConnected = live.isConnected
+            // 如果灵动岛状态与本地存储不同，优先取较新的（小组件刚点击后的 10 秒内以本地为准）
+            if Date().timeIntervalSince(state.lastUpdated) > 10 {
+                state.ancMode = live.ancMode
+            }
+        }
+        return state
+    }
+
     func placeholder(in context: Context) -> BudsTimelineEntry {
         BudsTimelineEntry(date: Date(), state: BudsState(
             leftBattery: 96, rightBattery: 100, caseBattery: 82,
@@ -218,11 +238,11 @@ struct BudsTimelineProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BudsTimelineEntry) -> Void) {
-        completion(BudsTimelineEntry(date: Date(), state: SharedStore.loadState()))
+        completion(BudsTimelineEntry(date: Date(), state: resolveCurrentState()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BudsTimelineEntry>) -> Void) {
-        let entry = BudsTimelineEntry(date: Date(), state: SharedStore.loadState())
+        let entry = BudsTimelineEntry(date: Date(), state: resolveCurrentState())
         let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
         completion(Timeline(entries: [entry], policy: .after(next)))
     }
