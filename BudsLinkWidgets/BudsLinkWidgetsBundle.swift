@@ -3,30 +3,18 @@ import WidgetKit
 import ActivityKit
 import AppIntents
 
-// MARK: - 主 WidgetBundle（通过子 Bundle 拆分，规避 WidgetBundleBuilder 10 项上限）
+// MARK: - 主 WidgetBundle（直接平铺全部 Widget 与 ControlWidget，iOS 18+ / Xcode 26 支持超 10 项）
 @main
 struct BudsLinkWidgetsBundle: WidgetBundle {
     var body: some Widget {
         BudsLiveActivityWidget()
         BudsStatusWidget()
         BudsFindWidget()
-        BudsListeningControlsBundle()
-        BudsUtilityControlsBundle()
-    }
-}
-
-struct BudsListeningControlsBundle: WidgetBundle {
-    var body: some Widget {
         BudsQuickANCTransControl()
         BudsTransparencySubModeControl()
         BudsANCLevelControl()
         BudsOffOnlyControl()
         BudsANCCycleControl()
-    }
-}
-
-struct BudsUtilityControlsBundle: WidgetBundle {
-    var body: some Widget {
         BudsRecordingControl()
         BudsFindBothControl()
         BudsFindLeftControl()
