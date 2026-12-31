@@ -1,9 +1,27 @@
 import SwiftUI
 
-/// 1:1 复刻苹果原生 AirPods Pro「聆听模式」图标（矢量）
-/// - transparency: 人头肩 + 环绕头部 10 颗圆点
-/// - anc: 人头肩 + 环绕头部饱满闭合圆弧环
-/// - off: 干净的人头肩轮廓
+/// 纯声明式矢量肩膀轮廓（完全兼容 WidgetKit / ActivityKit 锁屏归档渲染，禁用 Canvas）
+private struct ShoulderArchShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let rTop = h * 0.85
+        let rBot = h * 0.22
+        return Path { p in
+            p.move(to: CGPoint(x: 0, y: rTop))
+            p.addQuadCurve(to: CGPoint(x: rTop, y: 0), control: CGPoint(x: 0, y: 0))
+            p.addLine(to: CGPoint(x: w - rTop, y: 0))
+            p.addQuadCurve(to: CGPoint(x: w, y: rTop), control: CGPoint(x: w, y: 0))
+            p.addLine(to: CGPoint(x: w, y: h - rBot))
+            p.addQuadCurve(to: CGPoint(x: w - rBot, y: h), control: CGPoint(x: w, y: h))
+            p.addLine(to: CGPoint(x: rBot, y: h))
+            p.addQuadCurve(to: CGPoint(x: 0, y: h - rBot), control: CGPoint(x: 0, y: h))
+            p.closeSubpath()
+        }
+    }
+}
+
+/// 1:1 复刻苹果原生 AirPods Pro「聆听模式」图标（100% 纯声明式 SwiftUI 矢量，支持锁屏/灵动岛/小组件）
 public struct ListeningModeIcon: View {
     public let mode: ANCMode
     public var size: CGFloat = 24
@@ -16,87 +34,54 @@ public struct ListeningModeIcon: View {
     }
 
     public var body: some View {
-        Canvas { ctx, canvasSize in
-            let w = canvasSize.width
-            let h = canvasSize.height
-            let s = min(w, h)
-            let cx = w * 0.5
-            let headCenterY = h * 0.44
-            let headRadius = s * 0.145
+        let headD = size * 0.29
+        let headOffsetY = -size * 0.06
+        let shoulderW = size * 0.52
+        let shoulderH = size * 0.23
+        let shoulderOffsetY = size * 0.24
+        let ringD = size * 0.68
+        let ringRadius = ringD * 0.5
+        let dotD = size * 0.09
 
-            // 1. 实心人头
-            let headRect = CGRect(
-                x: cx - headRadius,
-                y: headCenterY - headRadius,
-                width: headRadius * 2,
-                height: headRadius * 2
-            )
-            ctx.fill(Path(ellipseIn: headRect), with: .color(color))
-
-            // 2. 实心圆润肩膀（半椭圆底托）
-            let shoulderW = s * 0.52
-            let shoulderH = s * 0.25
-            let shoulderTopY = headCenterY + headRadius * 1.15
-            let shoulderRect = CGRect(
-                x: cx - shoulderW * 0.5,
-                y: shoulderTopY,
-                width: shoulderW,
-                height: shoulderH * 1.55
-            )
-            var shoulderPath = Path()
-            shoulderPath.addRoundedRect(
-                in: shoulderRect,
-                cornerRadii: RectangleCornerRadii(
-                    topLeading: shoulderH * 0.85,
-                    bottomLeading: s * 0.08,
-                    bottomTrailing: s * 0.08,
-                    topTrailing: shoulderH * 0.85
-                )
-            )
-            // 裁切到底部对齐
-            let clipRect = CGRect(x: 0, y: 0, width: w, height: shoulderTopY + shoulderH * 0.82)
-            ctx.drawLayer { layerCtx in
-                layerCtx.clip(to: Path(clipRect))
-                layerCtx.fill(shoulderPath, with: .color(color))
-            }
-
-            // 3. 外圈声学特征
-            let ringRadius = s * 0.34
+        ZStack {
+            // 1. 外圈声学特征（使用纯 Circle / Trim，WidgetKit 原生归档安全）
             switch mode {
             case .transparency:
-                // 环绕头部的 10 颗均匀圆点弧环（从左下到右下）
-                let dotCount = 10
-                let dotR = s * 0.044
-                let startDeg = 198.0
-                let endDeg = 342.0
-                let spanDeg = endDeg - startDeg
-                for i in 0..<dotCount {
-                    let frac = Double(i) / Double(dotCount - 1)
-                    let rad = (startDeg + spanDeg * frac) * .pi / 180.0
-                    let dx = cx + CGFloat(cos(rad)) * ringRadius
-                    let dy = headCenterY + CGFloat(sin(rad)) * ringRadius
-                    let dotRect = CGRect(x: dx - dotR, y: dy - dotR, width: dotR * 2, height: dotR * 2)
-                    ctx.fill(Path(ellipseIn: dotRect), with: .color(color))
+                ForEach(0..<10, id: \.self) { i in
+                    let startDeg = 198.0
+                    let endDeg = 342.0
+                    let deg = startDeg + (endDeg - startDeg) * Double(i) / 9.0
+                    let rad = deg * Double.pi / 180.0
+                    Circle()
+                        .fill(color)
+                        .frame(width: dotD, height: dotD)
+                        .offset(
+                            x: CGFloat(cos(rad)) * ringRadius,
+                            y: headOffsetY + CGFloat(sin(rad)) * ringRadius
+                        )
                 }
             case .anc:
-                // 环绕头部的饱满闭合圆弧环
-                var arc = Path()
-                arc.addArc(
-                    center: CGPoint(x: cx, y: headCenterY),
-                    radius: ringRadius,
-                    startAngle: .degrees(160),
-                    endAngle: .degrees(20),
-                    clockwise: false
-                )
-                ctx.stroke(
-                    arc,
-                    with: .color(color),
-                    style: StrokeStyle(lineWidth: s * 0.082, lineCap: .round)
-                )
+                Circle()
+                    .trim(from: 0.0, to: 0.61)
+                    .stroke(color, style: StrokeStyle(lineWidth: size * 0.082, lineCap: .round))
+                    .frame(width: ringD, height: ringD)
+                    .rotationEffect(.degrees(160))
+                    .offset(y: headOffsetY)
             case .off:
-                // 关闭模式：仅干净轮廓
-                break
+                EmptyView()
             }
+
+            // 2. 实心人头
+            Circle()
+                .fill(color)
+                .frame(width: headD, height: headD)
+                .offset(y: headOffsetY)
+
+            // 3. 实心圆润肩膀
+            ShoulderArchShape()
+                .fill(color)
+                .frame(width: shoulderW, height: shoulderH)
+                .offset(y: shoulderOffsetY)
         }
         .frame(width: size, height: size)
     }

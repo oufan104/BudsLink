@@ -40,7 +40,7 @@ struct BudsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BudsActivityAttributes.self) { context in
             // 锁屏实时活动卡片：.activityBackgroundTint(.clear) 让系统原厂液态玻璃直接折射壁纸
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 HStack(spacing: 12) {
                     Image("BudsThumb")
                         .resizable()
@@ -71,7 +71,8 @@ struct BudsLiveActivityWidget: Widget {
 
                 ListeningModeCapsuleBar(activeMode: context.state.ancMode)
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .activityBackgroundTint(.clear)
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -160,15 +161,17 @@ private struct ListeningModeCapsuleBar: View {
                         ListeningModeIcon(
                             mode: mode,
                             size: compact ? 22 : 25,
-                            color: isSelected ? .white : .white.opacity(0.86)
+                            color: isSelected ? .white : .white.opacity(0.88)
                         )
                         .frame(maxWidth: .infinity)
-                        .frame(height: compact ? 38 : 46)
+                        .frame(height: compact ? 36 : 42)
                         .background {
                             if isSelected {
                                 Capsule()
                                     .fill(appleBlue)
-                                    .shadow(color: appleBlue.opacity(0.42), radius: 8, y: 1)
+                                    .overlay(
+                                        Capsule().stroke(.white.opacity(0.28), lineWidth: 0.6)
+                                    )
                             }
                         }
                     }
@@ -176,7 +179,13 @@ private struct ListeningModeCapsuleBar: View {
                 }
             }
             .padding(4)
-            .widgetGlassCapsule()
+            .background(
+                Capsule()
+                    .fill(.white.opacity(0.14))
+                    .overlay(
+                        Capsule().stroke(.white.opacity(0.24), lineWidth: 0.75)
+                    )
+            )
 
             HStack(spacing: 0) {
                 ForEach(orderedModes, id: \.rawValue) { mode in
