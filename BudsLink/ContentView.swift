@@ -11,10 +11,12 @@ struct ContentView: View {
     @State private var heroVideoURL: URL? = Self.savedVideoURL()
     @State private var showGuide = false
     @State private var showLogs = false
+    @State private var dragHoverMode: ANCMode? = nil
 
     private static let appleBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
     private static let appleGreen = Color(red: 0.19, green: 0.82, blue: 0.35)
     private static let cardBg = Color(red: 28/255, green: 28/255, blue: 30/255).opacity(0.82)
+    private static let orderedModes: [ANCMode] = [.transparency, .anc, .off]
 
     private static func savedVideoURL() -> URL? {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -24,6 +26,14 @@ struct ContentView: View {
 
     private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
+    private func displayLabel(for mode: ANCMode) -> String {
+        switch mode {
+        case .transparency: return "通透模式"
+        case .anc: return "降噪"
+        case .off: return "关闭"
+        }
     }
 
     var body: some View {
@@ -51,7 +61,7 @@ struct ContentView: View {
 
                     batteryCard
 
-                    ancCard
+                    listeningModeCard
 
                     dualAudioTiles
 
@@ -155,69 +165,119 @@ struct ContentView: View {
         )
     }
 
-    private var ancCard: some View {
-        VStack(spacing: 11) {
+    // 1:1 复刻苹果原生 AirPods Pro「聆听模式」大胶囊拉条（左通透 ｜ 中降噪 ｜ 右关闭，支持点按与手指滑动）
+    private var listeningModeCard: some View {
+        let activeMode = dragHoverMode ?? ble.state.ancMode
+
+        return VStack(spacing: 12) {
             HStack {
-                Text("噪声控制")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.62))
+                Text("聆听模式")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.72))
                 Spacer()
-                Text("当前：\(ble.state.ancMode.label)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color(white: 0.5))
+                Text("可左右滑动或点按切换")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color(white: 0.46))
             }
 
-            HStack(spacing: 0) {
-                ForEach([ANCMode.anc, .transparency, .off], id: \.rawValue) { mode in
-                    let isSelected = ble.state.ancMode == mode
-                    Button {
-                        haptic(.medium)
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                            ble.send(.setANC(mode))
-                        }
-                    } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: mode.sfSymbol)
-                                .font(.system(size: 17, weight: .medium))
-                            Text(mode.label)
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(isSelected ? .white : Color(white: 0.55))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .fill(Color(red: 48/255, green: 48/255, blue: 52/255))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                            .stroke(.white.opacity(0.16), lineWidth: 0.7)
-                                    )
-                                    .matchedGeometryEffect(id: "ancPill", in: ancNamespace)
+            VStack(spacing: 8) {
+                GeometryReader { geo in
+                    let width = max(1, geo.size.width)
+                    let slotWidth = (width - 8) / 3.0
+
+                    ZStack(alignment: .leading) {
+                        // 外层毛玻璃胶囊轨道
+                        Capsule()
+                            .fill(.white.opacity(0.11))
+                            .overlay(
+                                Capsule()
+                                    .stroke(.white.opacity(0.18), lineWidth: 0.8)
+                            )
+
+                        // 三个按钮槽位
+                        HStack(spacing: 0) {
+                            ForEach(Self.orderedModes, id: \.rawValue) { mode in
+                                let isSelected = activeMode == mode
+                                Button {
+                                    haptic(.medium)
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                                        ble.send(.setANC(mode))
+                                    }
+                                } label: {
+                                    ZStack {
+                                        if isSelected {
+                                            Capsule()
+                                                .fill(Self.appleBlue)
+                                                .shadow(color: Self.appleBlue.opacity(0.45), radius: 10, x: 0, y: 2)
+                                                .padding(4)
+                                                .matchedGeometryEffect(id: "listeningThumb", in: ancNamespace)
+                                        }
+                                        ListeningModeIcon(
+                                            mode: mode,
+                                            size: 28,
+                                            color: isSelected ? .white : Color(white: 0.82)
+                                        )
+                                    }
+                                    .frame(width: slotWidth, height: 54)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
+                        .padding(.horizontal, 4)
                     }
-                    .buttonStyle(.plain)
+                    .contentShape(Capsule())
+                    .gesture(
+                        DragGesture(minimumDistance: 6)
+                            .onChanged { value in
+                                let ratio = max(0, min(0.999, value.location.x / width))
+                                let index = Int(ratio * 3.0)
+                                let hovered = Self.orderedModes[index]
+                                if hovered != (dragHoverMode ?? ble.state.ancMode) {
+                                    UISelectionFeedbackGenerator().selectionChanged()
+                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.8)) {
+                                        dragHoverMode = hovered
+                                    }
+                                }
+                            }
+                            .onEnded { value in
+                                let ratio = max(0, min(0.999, value.location.x / width))
+                                let index = Int(ratio * 3.0)
+                                let chosen = Self.orderedModes[index]
+                                dragHoverMode = nil
+                                if chosen != ble.state.ancMode {
+                                    haptic(.medium)
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                                        ble.send(.setANC(chosen))
+                                    }
+                                }
+                            }
+                    )
+                }
+                .frame(height: 62)
+
+                // 胶囊正下方 3 个模式标签
+                HStack(spacing: 0) {
+                    ForEach(Self.orderedModes, id: \.rawValue) { mode in
+                        let isSelected = activeMode == mode
+                        Text(displayLabel(for: mode))
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? .white : Color(white: 0.56))
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
-            .padding(4)
-            .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .stroke(.white.opacity(0.06), lineWidth: 0.7)
-            )
         }
         .padding(14)
-        .background(Self.cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Self.cardBg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(.white.opacity(0.09), lineWidth: 0.8)
         )
     }
 
     private var dualAudioTiles: some View {
         HStack(spacing: 12) {
-            // EQ 卡片
             Button {
                 haptic(.light)
                 ble.send(.setEQ(ble.state.eqMode.toggled))
@@ -233,7 +293,6 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
 
-            // 沉浸声卡片
             Button {
                 haptic(.medium)
                 ble.send(.setSpatial(!ble.state.spatialAudio))
@@ -253,7 +312,6 @@ struct ContentView: View {
 
     private var systemCard: some View {
         VStack(spacing: 0) {
-            // 灵动岛开关
             HStack(spacing: 12) {
                 Image(systemName: "capsule.fill")
                     .font(.system(size: 16))
@@ -282,7 +340,6 @@ struct ContentView: View {
 
             Divider().background(.white.opacity(0.08))
 
-            // 更换顶部宣传片视频
             PhotosPicker(selection: $selectedVideoItem, matching: .videos) {
                 HStack(spacing: 12) {
                     Image(systemName: "play.rectangle.fill")
@@ -330,7 +387,6 @@ struct ContentView: View {
 
             Divider().background(.white.opacity(0.08))
 
-            // 系统联动指南折叠
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     showGuide.toggle()
@@ -355,9 +411,9 @@ struct ContentView: View {
 
             if showGuide {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("1. 控制中心：下拉控制中心 -> 点左上角 + -> 添加控制 -> 搜 BudsLink，放入「降噪循环 / 通透 / 沉浸声 / 音效」。")
-                    Text("2. 操作按钮：设置 -> 操作按钮 -> 快捷指令 -> 选择「循环切换降噪模式」。")
-                    Text("3. 自动弹灵动岛：打开快捷指令 -> 自动化 -> 蓝牙 -> 选 Xiaomi Buds 5 Pro -> 已连接 -> 立即运行 -> 添加「在灵动岛显示耳机状态」。")
+                    Text("1. 控制中心：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，把「通透模式」「降噪」「关闭」3 个按钮并排拖到音量条下方。")
+                    Text("2. 操作按钮：设置 -> 操作按钮 -> 快捷指令 -> 选择「循环切换聆听模式」。")
+                    Text("3. 自动弹灵动岛：快捷指令 -> 自动化 -> 蓝牙 -> Xiaomi Buds 5 Pro -> 已连接 -> 立即运行 -> 添加「在灵动岛显示耳机状态」。")
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(Color(white: 0.62))
@@ -366,7 +422,6 @@ struct ContentView: View {
 
             Divider().background(.white.opacity(0.08))
 
-            // BLE 日志抽屉开关
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     showLogs.toggle()

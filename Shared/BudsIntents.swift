@@ -4,29 +4,31 @@ import WidgetKit
 import ActivityKit
 
 public enum ANCModeAppEnum: String, AppEnum {
-    case anc
     case transparency
+    case anc
     case off
 
-    public static var typeDisplayRepresentation: TypeDisplayRepresentation = "降噪模式"
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation = "聆听模式"
     public static var caseDisplayRepresentations: [ANCModeAppEnum: DisplayRepresentation] = [
+        .transparency: "通透模式",
         .anc: "降噪",
-        .transparency: "通透",
         .off: "关闭"
     ]
 
     public var mode: ANCMode {
         switch self {
-        case .anc: return .anc
         case .transparency: return .transparency
+        case .anc: return .anc
         case .off: return .off
         }
     }
 }
 
-public struct SetANCIntent: AppIntent {
-    public static var title: LocalizedStringResource = "设置耳机降噪模式"
-    public static var description = IntentDescription("切换 Xiaomi Buds 5 Pro Wi-Fi 的降噪、通透或关闭模式。")
+// MARK: - 使用 AudioPlaybackIntent 强制 iOS 18 将按钮点击路由至主 App 后台进程执行 CoreBluetooth
+
+public struct SetANCIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "设置聆听模式"
+    public static var description = IntentDescription("切换 Xiaomi Buds 5 Pro Wi-Fi 的通透模式、降噪或关闭。")
     public static var openAppWhenRun: Bool = false
 
     @Parameter(title: "模式")
@@ -41,41 +43,53 @@ public struct SetANCIntent: AppIntent {
     }
 
     public func perform() async throws -> some IntentResult {
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(mode.mode))
+        #if MAIN_APP
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(mode.mode), timeout: 5.0)
+        #endif
         return .result()
     }
 }
 
-public struct CycleANCIntent: AppIntent {
-    public static var title: LocalizedStringResource = "循环切换降噪模式"
-    public static var description = IntentDescription("在降噪、通透与关闭之间一键循环切换。")
+public struct CycleANCIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "循环切换聆听模式"
+    public static var description = IntentDescription("在通透模式、降噪与关闭之间一键循环切换。")
     public static var openAppWhenRun: Bool = false
 
     public init() {}
 
     public func perform() async throws -> some IntentResult {
+        #if MAIN_APP
         let current = SharedStore.loadState().ancMode
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(current.next))
+        let next: ANCMode
+        switch current {
+        case .transparency: next = .anc
+        case .anc: next = .off
+        case .off: next = .transparency
+        }
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(next), timeout: 5.0)
+        #endif
         return .result()
     }
 }
 
-public struct ToggleTransparencyIntent: AppIntent {
+public struct ToggleTransparencyIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "切换通透模式"
-    public static var description = IntentDescription("在通透模式与降噪模式之间一键切换。")
+    public static var description = IntentDescription("在通透模式与降噪之间快速切换。")
     public static var openAppWhenRun: Bool = false
 
     public init() {}
 
     public func perform() async throws -> some IntentResult {
+        #if MAIN_APP
         let current = SharedStore.loadState().ancMode
         let target: ANCMode = (current == .transparency) ? .anc : .transparency
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(target))
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANC(target), timeout: 5.0)
+        #endif
         return .result()
     }
 }
 
-public struct ToggleEQIntent: AppIntent {
+public struct ToggleEQIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "切换哈曼音效"
     public static var description = IntentDescription("在 Harman AudioEFX 与哈曼大师调音之间切换。")
     public static var openAppWhenRun: Bool = false
@@ -83,13 +97,15 @@ public struct ToggleEQIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
+        #if MAIN_APP
         let current = SharedStore.loadState().eqMode
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setEQ(current.toggled))
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setEQ(current.toggled), timeout: 5.0)
+        #endif
         return .result()
     }
 }
 
-public struct ToggleSpatialIntent: AppIntent {
+public struct ToggleSpatialIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "切换沉浸声"
     public static var description = IntentDescription("开启或关闭 Xiaomi Buds 5 Pro Wi-Fi 空间沉浸声。")
     public static var openAppWhenRun: Bool = false
@@ -97,35 +113,34 @@ public struct ToggleSpatialIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
+        #if MAIN_APP
         let current = SharedStore.loadState().spatialAudio
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setSpatial(!current))
+        _ = await BudsBLEManager.shared.sendOneShotCommand(.setSpatial(!current), timeout: 5.0)
+        #endif
         return .result()
     }
 }
 
 public struct StartLiveActivityIntent: AppIntent {
     public static var title: LocalizedStringResource = "在灵动岛显示耳机状态"
-    public static var description = IntentDescription("适合配合快捷指令自动化：蓝牙连上 Buds 5 Pro 时自动弹出灵动岛。")
-    public static var openAppWhenRun: Bool = false
+    public static var description = IntentDescription("适合配合快捷指令自动化：蓝牙连上 Buds 5 Pro 时弹出灵动岛。")
+    public static var openAppWhenRun: Bool = true
 
     public init() {}
 
     public func perform() async throws -> some IntentResult {
+        #if MAIN_APP
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             return .result()
         }
-        let state = SharedStore.loadState()
-        let contentState = BudsActivityAttributes.ContentState(from: state)
-        if let existing = Activity<BudsActivityAttributes>.activities.first {
-            await existing.update(ActivityContent(state: contentState, staleDate: nil))
-        } else {
-            let attrs = BudsActivityAttributes(deviceName: state.deviceName)
-            _ = try? Activity<BudsActivityAttributes>.request(
-                attributes: attrs,
-                content: ActivityContent(state: contentState, staleDate: nil),
-                pushType: nil
-            )
+        let state = BudsBLEManager.shared.state
+        await MainActor.run {
+            LiveActivityManager.startOrUpdate(with: state)
+            if BudsBLEManager.shared.bluetoothState == .poweredOn {
+                BudsBLEManager.shared.startDiscoveryAndConnect()
+            }
         }
+        #endif
         return .result()
     }
 }
@@ -136,7 +151,7 @@ public struct BudsShortcutsProvider: AppShortcutsProvider {
             intent: CycleANCIntent(),
             phrases: [
                 "用 \(.applicationName) 切换降噪",
-                "切换耳机降噪模式 \(.applicationName)"
+                "切换耳机聆听模式 \(.applicationName)"
             ],
             shortTitle: "切换降噪",
             systemImageName: "ear.badge.waveform"

@@ -215,7 +215,10 @@ extension BudsBLEManager: CBCentralManagerDelegate {
         bluetoothState = central.state
         if central.state == .poweredOn {
             startDiscoveryAndConnect()
-        } else {
+            if !pendingOneShot.isEmpty {
+                appendLog("SYS", "蓝牙就绪，继续执行后台排队指令(\(pendingOneShot.count))")
+            }
+        } else if central.state == .poweredOff || central.state == .unauthorized || central.state == .unsupported {
             state.isConnected = false
             state.connectionSource = "蓝牙未开"
             flushPendingIfTimedOut()

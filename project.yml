@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
@@ -34,6 +34,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: BudsLink/BudsLink.entitlements
         GENERATE_INFOPLIST_FILE: "NO"
         SWIFT_EMIT_LOC_STRINGS: "NO"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) MAIN_APP"
     dependencies:
       - target: BudsLinkWidgets
         embed: true
@@ -44,7 +45,10 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: BudsLinkWidgets
-      - path: Shared
+      - path: Shared/BudsModels.swift
+      - path: Shared/SharedStore.swift
+      - path: Shared/BudsIntents.swift
+      - path: Shared/ListeningModeIcon.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.oufan.budslink.widgets

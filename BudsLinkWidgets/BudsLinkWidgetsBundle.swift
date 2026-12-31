@@ -8,14 +8,16 @@ struct BudsLinkWidgetsBundle: WidgetBundle {
     var body: some Widget {
         BudsLiveActivityWidget()
         BudsStatusWidget()
+        BudsTransparencyOnlyControl()
+        BudsANCOnlyControl()
+        BudsOffOnlyControl()
         BudsANCCycleControl()
-        BudsTransparencyControl()
         BudsSpatialControl()
         BudsEQControl()
     }
 }
 
-// MARK: - 1. 灵动岛与锁屏实时活动 (严格遵守苹果物理挖孔安全区)
+// MARK: - 1. 灵动岛与锁屏实时活动 (1:1 苹果原生 AirPods 聆听模式胶囊拉条)
 struct BudsLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BudsActivityAttributes.self) { context in
@@ -25,7 +27,7 @@ struct BudsLiveActivityWidget: Widget {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 44, height: 44)
+                        .frame(width: 42, height: 42)
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 0.6))
 
@@ -49,24 +51,22 @@ struct BudsLiveActivityWidget: Widget {
                     .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
                 }
 
-                ANCButtonsBar(activeMode: context.state.ancMode)
+                ListeningModeCapsuleBar(activeMode: context.state.ancMode)
             }
             .padding(14)
             .activityBackgroundTint(.black.opacity(0.88))
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
-                // 展开态左上：耳机缩略图（避开中央挖孔）
                 DynamicIslandExpandedRegion(.leading) {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 36, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                         .padding(.leading, 4)
                 }
 
-                // 展开态右上：左右耳电量（避开中央挖孔）
                 DynamicIslandExpandedRegion(.trailing) {
                     HStack(spacing: 6) {
                         Text("L \(context.state.leftBattery.map { "\($0)" } ?? "--")")
@@ -77,7 +77,6 @@ struct BudsLiveActivityWidget: Widget {
                     .padding(.trailing, 4)
                 }
 
-                // 展开态正中：挖孔正下方，安全区充足
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 1) {
                         Text("Xiaomi Buds 5 Pro")
@@ -91,58 +90,86 @@ struct BudsLiveActivityWidget: Widget {
                     }
                 }
 
-                // 展开态底部：3 个原生可交互按钮
+                // 展开态底部：图 2 同款「通透模式 ｜ 降噪 ｜ 关闭」大胶囊拉条
                 DynamicIslandExpandedRegion(.bottom) {
-                    ANCButtonsBar(activeMode: context.state.ancMode)
+                    ListeningModeCapsuleBar(activeMode: context.state.ancMode, compact: true)
                         .padding(.horizontal, 4)
                         .padding(.top, 4)
                 }
             } compactLeading: {
-                Image(systemName: context.state.ancMode.sfSymbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                ListeningModeIcon(mode: context.state.ancMode, size: 17, color: .white)
             } compactTrailing: {
                 Text(context.state.compactBattery)
                     .font(.system(size: 12, weight: .bold).monospacedDigit())
                     .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
             } minimal: {
-                Image(systemName: "earbuds")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
+                ListeningModeIcon(mode: context.state.ancMode, size: 16, color: Color(red: 0.19, green: 0.82, blue: 0.35))
             }
             .keylineTint(Color(red: 0.04, green: 0.52, blue: 1.0))
         }
     }
 }
 
-private struct ANCButtonsBar: View {
+/// 1:1 复刻图 2 底部苹果原生毛玻璃胶囊聆听模式栏（左：通透模式 ｜ 中：降噪 ｜ 右：关闭）
+private struct ListeningModeCapsuleBar: View {
     let activeMode: ANCMode
+    var compact: Bool = false
+
+    private let orderedModes: [ANCMode] = [.transparency, .anc, .off]
     private let appleBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
 
     private func appEnum(for mode: ANCMode) -> ANCModeAppEnum {
         switch mode {
-        case .anc: return .anc
         case .transparency: return .transparency
+        case .anc: return .anc
         case .off: return .off
         }
     }
 
+    private func label(for mode: ANCMode) -> String {
+        switch mode {
+        case .transparency: return "通透模式"
+        case .anc: return "降噪"
+        case .off: return "关闭"
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach([ANCMode.anc, .transparency, .off], id: \.rawValue) { mode in
-                let isSelected = activeMode == mode
-                Button(intent: SetANCIntent(mode: appEnum(for: mode))) {
-                    Text(mode.shortLabel)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(
-                            isSelected ? appleBlue : .white.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        VStack(spacing: compact ? 4 : 6) {
+            HStack(spacing: 4) {
+                ForEach(orderedModes, id: \.rawValue) { mode in
+                    let isSelected = activeMode == mode
+                    Button(intent: SetANCIntent(mode: appEnum(for: mode))) {
+                        ListeningModeIcon(
+                            mode: mode,
+                            size: compact ? 22 : 25,
+                            color: isSelected ? .white : Color(white: 0.84)
                         )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: compact ? 38 : 46)
+                        .background(
+                            isSelected ? appleBlue : .clear,
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+            }
+            .padding(4)
+            .background(
+                Capsule()
+                    .fill(.white.opacity(0.14))
+                    .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 0.7))
+            )
+
+            HStack(spacing: 0) {
+                ForEach(orderedModes, id: \.rawValue) { mode in
+                    let isSelected = activeMode == mode
+                    Text(label(for: mode))
+                        .font(.system(size: compact ? 10.5 : 11.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? .white : Color(white: 0.6))
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -187,7 +214,7 @@ struct BudsStatusWidget: Widget {
                 }
         }
         .configurationDisplayName("BudsLink 耳机状态")
-        .description("实时查看左耳、右耳与充电盒电量，中号支持一键切换降噪。")
+        .description("实时查看左耳、右耳与充电盒电量，中号内置图 2 同款胶囊切换栏。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -208,12 +235,7 @@ private struct BudsStatusWidgetView: View {
                         .frame(width: 38, height: 38)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Spacer()
-                    Text(state.ancMode.shortLabel)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(appleBlue)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(appleBlue.opacity(0.18), in: Capsule())
+                    ListeningModeIcon(mode: state.ancMode, size: 22, color: appleBlue)
                 }
 
                 Spacer()
@@ -226,52 +248,35 @@ private struct BudsStatusWidgetView: View {
             }
             .padding(2)
         } else {
-            HStack(spacing: 12) {
-                HStack(spacing: 10) {
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 62, height: 62)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 4) {
-                            Text("L").foregroundStyle(Color(white: 0.55))
-                            Text(state.leftBattery.map { "\($0)%" } ?? "--").foregroundStyle(.white)
-                        }
-                        HStack(spacing: 4) {
-                            Text("R").foregroundStyle(Color(white: 0.55))
-                            Text(state.rightBattery.map { "\($0)%" } ?? "--").foregroundStyle(.white)
-                        }
-                        HStack(spacing: 4) {
-                            Text("盒").foregroundStyle(Color(white: 0.55))
-                            Text(state.caseBattery.map { "\($0)%" } ?? "--").foregroundStyle(.white)
-                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Xiaomi Buds 5 Pro Wi-Fi")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(state.statusSummary)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color(white: 0.58))
                     }
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+
+                    Spacer()
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("L \(state.leftBattery.map { "\($0)%" } ?? "--")")
+                        Text("R \(state.rightBattery.map { "\($0)%" } ?? "--")")
+                    }
+                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(appleGreen)
                 }
 
-                Spacer(minLength: 4)
-
-                VStack(spacing: 6) {
-                    ForEach([ANCMode.anc, .transparency, .off], id: \.rawValue) { mode in
-                        let isSelected = state.ancMode == mode
-                        let enumVal: ANCModeAppEnum = mode == .anc ? .anc : (mode == .transparency ? .transparency : .off)
-                        Button(intent: SetANCIntent(mode: enumVal)) {
-                            Text(mode.shortLabel)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(
-                                    isSelected ? appleBlue : .white.opacity(0.12),
-                                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(width: 96)
+                ListeningModeCapsuleBar(activeMode: state.ancMode, compact: true)
             }
             .padding(2)
         }
@@ -300,28 +305,52 @@ private struct BudsStatusWidgetView: View {
     }
 }
 
-// MARK: - 3. iOS 18+ 控制中心原生按钮 (ControlWidget)
+// MARK: - 3. iOS 18+ 控制中心原生按钮 (独立 3 个可并排摆在音量条下方：左通透 ｜ 中降噪 ｜ 右关闭)
+struct BudsTransparencyOnlyControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.oufan.budslink.control.set_transparency") {
+            ControlWidgetButton(action: SetANCIntent(mode: .transparency)) {
+                Label("通透模式", image: "IconTransparency")
+            }
+        }
+        .displayName("通透模式")
+        .description("一键将耳机切到通透模式（可放控制中心音量条下方左侧）")
+    }
+}
+
+struct BudsANCOnlyControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.oufan.budslink.control.set_anc") {
+            ControlWidgetButton(action: SetANCIntent(mode: .anc)) {
+                Label("降噪", image: "IconANC")
+            }
+        }
+        .displayName("降噪")
+        .description("一键将耳机切到主动降噪（可放控制中心音量条下方中间）")
+    }
+}
+
+struct BudsOffOnlyControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.oufan.budslink.control.set_off") {
+            ControlWidgetButton(action: SetANCIntent(mode: .off)) {
+                Label("关闭", image: "IconOff")
+            }
+        }
+        .displayName("关闭降噪")
+        .description("一键关闭耳机降噪与通透（可放控制中心音量条下方右侧）")
+    }
+}
+
 struct BudsANCCycleControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.oufan.budslink.control.anc_cycle") {
             ControlWidgetButton(action: CycleANCIntent()) {
-                Label("降噪循环", systemImage: "ear.badge.waveform")
+                Label("聆听循环", image: "IconANC")
             }
         }
-        .displayName("耳机降噪循环")
-        .description("一键在降噪 / 通透 / 关闭之间循环切换")
-    }
-}
-
-struct BudsTransparencyControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.oufan.budslink.control.transparency") {
-            ControlWidgetButton(action: ToggleTransparencyIntent()) {
-                Label("通透模式", systemImage: "waveform.badge.mic")
-            }
-        }
-        .displayName("通透模式")
-        .description("在通透模式与降噪模式间快速切换")
+        .displayName("聆听模式循环")
+        .description("单键在通透模式 / 降噪 / 关闭之间循环切换")
     }
 }
 
