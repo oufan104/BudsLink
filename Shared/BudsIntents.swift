@@ -24,6 +24,48 @@ public enum ANCModeAppEnum: String, AppEnum {
     }
 }
 
+public enum TransparencySubModeAppEnum: String, AppEnum {
+    case standard
+    case voiceEnhance
+    case ambientEnhance
+
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation = "通透增强"
+    public static var caseDisplayRepresentations: [TransparencySubModeAppEnum: DisplayRepresentation] = [
+        .standard: "标准通透",
+        .voiceEnhance: "人声增强",
+        .ambientEnhance: "环境增强"
+    ]
+
+    public var subMode: TransparencySubMode {
+        switch self {
+        case .standard: return .standard
+        case .voiceEnhance: return .voiceEnhance
+        case .ambientEnhance: return .ambientEnhance
+        }
+    }
+}
+
+public enum ANCLevelAppEnum: String, AppEnum {
+    case light
+    case balanced
+    case deep
+
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation = "降噪深度"
+    public static var caseDisplayRepresentations: [ANCLevelAppEnum: DisplayRepresentation] = [
+        .light: "轻度降噪",
+        .balanced: "均衡降噪",
+        .deep: "深度降噪"
+    ]
+
+    public var level: ANCLevel {
+        switch self {
+        case .light: return .light
+        case .balanced: return .balanced
+        case .deep: return .deep
+        }
+    }
+}
+
 public enum FindBudsTargetAppEnum: String, AppEnum {
     case both
     case left
@@ -156,6 +198,73 @@ public struct WidgetSetANCIntent: AppIntent {
     }
 }
 
+public struct WidgetSetTransparencySubModeIntent: AppIntent {
+    public static var title: LocalizedStringResource = "小组件设置通透模式"
+    public static var description = IntentDescription("在桌面小组件内直接切换到指定通透增强档位。")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "通透模式")
+    public var subMode: TransparencySubModeAppEnum
+
+    public init() {
+        self.subMode = .ambientEnhance
+    }
+
+    public init(subMode: TransparencySubModeAppEnum) {
+        self.subMode = subMode
+    }
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(
+            .setTransparencyWithSubMode(subMode.subMode),
+            timeout: 5.0
+        )
+        return .result()
+    }
+}
+
+public struct WidgetSetANCLevelIntent: AppIntent {
+    public static var title: LocalizedStringResource = "小组件设置降噪深度"
+    public static var description = IntentDescription("在桌面小组件内直接切换到轻度、均衡或深度降噪。")
+    public static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "降噪深度")
+    public var level: ANCLevelAppEnum
+
+    public init() {
+        self.level = .deep
+    }
+
+    public init(level: ANCLevelAppEnum) {
+        self.level = level
+    }
+
+    public func perform() async throws -> some IntentResult {
+        _ = await BudsBLEManager.shared.sendOneShotCommand(
+            .setANCWithLevel(level.level),
+            timeout: 5.0
+        )
+        return .result()
+    }
+}
+
+public struct WidgetToggleRecordingIntent: AppIntent {
+    public static var title: LocalizedStringResource = "小组件切换独立录音"
+    public static var description = IntentDescription("在桌面小组件内一键开启或停止耳机内置存储独立录音。")
+    public static var openAppWhenRun: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        let current = SharedStore.loadState().isRecording
+        _ = await BudsBLEManager.shared.sendOneShotCommand(
+            .setRecording(!current),
+            timeout: 5.0
+        )
+        return .result()
+    }
+}
+
 public struct WidgetFindBudsIntent: AppIntent {
     public static var title: LocalizedStringResource = "查找耳机响铃"
     public static var description = IntentDescription("切换左耳、右耳或双耳查找响铃状态。")
@@ -188,54 +297,68 @@ public struct WidgetFindBudsIntent: AppIntent {
     }
 }
 
-// MARK: - 控制中心专用动态开关（SetValueIntent -> 苹果原生 ControlWidgetToggle 2x1 / 1x1）
+// MARK: - 控制中心专用单意互斥高亮开关（最多亮 1 颗，全灭=关闭，零歧义）
 
-public struct SetQuickANCTransIntent: SetValueIntent {
-    public static var title: LocalizedStringResource = "降噪 / 通透切换"
-    public static var description = IntentDescription("开启切至深度降噪，关闭切至环境增强通透。")
+public struct SetDeepANCControlIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "深度降噪开关"
+    public static var description = IntentDescription("开启切至深度降噪，再次点击关闭降噪。")
 
-    @Parameter(title: "深度降噪")
+    @Parameter(title: "已开启")
     public var value: Bool
 
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        let action: BudsCommandAction = value
-            ? .setANCWithLevel(.deep)
-            : .setTransparencyWithSubMode(.ambientEnhance)
+        let action: BudsCommandAction = value ? .setANCWithLevel(.deep) : .setANC(.off)
         _ = await BudsBLEManager.shared.sendOneShotCommand(action, timeout: 5.0)
         return .result()
     }
 }
 
-public struct SetTransparencySubModeIntent: SetValueIntent {
-    public static var title: LocalizedStringResource = "通透增强模式"
-    public static var description = IntentDescription("开启切至人声增强通透，关闭切至环境增强通透。")
+public struct SetLightANCControlIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "轻度降噪开关"
+    public static var description = IntentDescription("开启切至轻度降噪，再次点击关闭降噪。")
 
-    @Parameter(title: "人声增强")
+    @Parameter(title: "已开启")
     public var value: Bool
 
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        let sub: TransparencySubMode = value ? .voiceEnhance : .ambientEnhance
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setTransparencyWithSubMode(sub), timeout: 5.0)
+        let action: BudsCommandAction = value ? .setANCWithLevel(.light) : .setANC(.off)
+        _ = await BudsBLEManager.shared.sendOneShotCommand(action, timeout: 5.0)
         return .result()
     }
 }
 
-public struct SetANCLevelIntent: SetValueIntent {
-    public static var title: LocalizedStringResource = "降噪强度"
-    public static var description = IntentDescription("开启切至深度降噪，关闭切至轻度降噪。")
+public struct SetAmbientTransControlIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "环境通透开关"
+    public static var description = IntentDescription("开启切至环境增强通透，再次点击关闭。")
 
-    @Parameter(title: "深度降噪")
+    @Parameter(title: "已开启")
     public var value: Bool
 
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        let level: ANCLevel = value ? .deep : .light
-        _ = await BudsBLEManager.shared.sendOneShotCommand(.setANCWithLevel(level), timeout: 5.0)
+        let action: BudsCommandAction = value ? .setTransparencyWithSubMode(.ambientEnhance) : .setANC(.off)
+        _ = await BudsBLEManager.shared.sendOneShotCommand(action, timeout: 5.0)
+        return .result()
+    }
+}
+
+public struct SetVoiceTransControlIntent: SetValueIntent {
+    public static var title: LocalizedStringResource = "人声通透开关"
+    public static var description = IntentDescription("开启切至人声增强通透，再次点击关闭。")
+
+    @Parameter(title: "已开启")
+    public var value: Bool
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        let action: BudsCommandAction = value ? .setTransparencyWithSubMode(.voiceEnhance) : .setANC(.off)
+        _ = await BudsBLEManager.shared.sendOneShotCommand(action, timeout: 5.0)
         return .result()
     }
 }

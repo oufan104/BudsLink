@@ -9,10 +9,12 @@ struct BudsLinkWidgetsBundle: WidgetBundle {
     var body: some Widget {
         BudsLiveActivityWidget()
         BudsStatusWidget()
+        BudsProControlWidget()
         BudsFindWidget()
-        BudsQuickANCTransControl()
-        BudsTransparencySubModeControl()
-        BudsANCLevelControl()
+        BudsDeepANCControl()
+        BudsLightANCControl()
+        BudsAmbientTransControl()
+        BudsVoiceTransControl()
         BudsOffOnlyControl()
         BudsANCCycleControl()
         BudsRecordingControl()
@@ -335,7 +337,200 @@ private struct BudsStatusWidgetView: View {
     }
 }
 
-// MARK: - 3. 桌面 2x2 查找耳机小组件（上：两侧耳机 ｜ 下左：仅左侧 ｜ 下右：仅右侧）
+// MARK: - 3. 桌面 4x2 精细控制面板（真正双排分段胶囊拉条：通透 2 档 + 降噪/关闭 3 档 + 录音直控）
+struct BudsProControlWidget: Widget {
+    let kind = "BudsProControlWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: BudsTimelineProvider()) { entry in
+            BudsProControlWidgetView(state: entry.state)
+                .containerBackground(for: .widget) {
+                    ZStack {
+                        Color.black
+                        RadialGradient(
+                            colors: [
+                                (entry.state.isRecording ? Color.red : Color(red: 0.04, green: 0.52, blue: 1.0)).opacity(entry.state.isRecording ? 0.24 : 0.22),
+                                .clear
+                            ],
+                            center: entry.state.isRecording ? .topTrailing : .top,
+                            startRadius: 10,
+                            endRadius: 190
+                        )
+                    }
+                }
+        }
+        .configurationDisplayName("精细控制面板 (4×2)")
+        .description("苹果风双排分段胶囊拉条：直选环境/人声通透、轻度/深度降噪、关闭与独立录音。")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+private struct BudsProControlWidgetView: View {
+    let state: BudsState
+    private let appleBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
+    private let appleCyan = Color(red: 0.0, green: 0.72, blue: 0.92)
+    private let appleGreen = Color(red: 0.22, green: 0.88, blue: 0.4)
+
+    var body: some View {
+        VStack(spacing: 9) {
+            // 顶部状态行
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(state.ancMode == .transparency ? appleCyan : (state.ancMode == .anc ? appleBlue : Color(white: 0.45)))
+                        .frame(width: 6.5, height: 6.5)
+                    Text("Buds 5 Pro")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("· \(state.listeningDetailLabel)")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(state.lrBatteryText)
+                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(appleGreen)
+
+                Button(intent: WidgetToggleRecordingIntent()) {
+                    HStack(spacing: 4) {
+                        if state.isRecording {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 5.5, height: 5.5)
+                        } else {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        Text(state.isRecording ? "录音中" : "录音")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        Capsule().fill(state.isRecording ? Color.red : .white.opacity(0.14))
+                    )
+                    .overlay(
+                        Capsule().stroke(state.isRecording ? Color.red.opacity(0.8) : .white.opacity(0.22), lineWidth: 0.6)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 第 1 排：通透增强分段胶囊拉条（环境增强 ｜ 人声增强）
+            HStack(spacing: 8) {
+                Text("通透")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(width: 28, alignment: .leading)
+
+                HStack(spacing: 4) {
+                    let isAmbient = (state.ancMode == .transparency && state.transparencySubMode == .ambientEnhance)
+                    let isVoice = (state.ancMode == .transparency && state.transparencySubMode == .voiceEnhance)
+
+                    Button(intent: WidgetSetTransparencySubModeIntent(subMode: .ambientEnhance)) {
+                        segmentPill(
+                            title: "环境增强",
+                            symbol: "person.and.background.dotted",
+                            isSelected: isAmbient,
+                            activeColor: appleCyan
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(intent: WidgetSetTransparencySubModeIntent(subMode: .voiceEnhance)) {
+                        segmentPill(
+                            title: "人声增强",
+                            symbol: "person.wave.2.fill",
+                            isSelected: isVoice,
+                            activeColor: appleCyan
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(3.5)
+                .background(Capsule().fill(.white.opacity(0.11)))
+                .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.7))
+            }
+
+            // 第 2 排：降噪强度分段胶囊拉条（轻度 ｜ 深度 ｜ 关闭）
+            HStack(spacing: 8) {
+                Text("降噪")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(width: 28, alignment: .leading)
+
+                HStack(spacing: 4) {
+                    let isLight = (state.ancMode == .anc && !state.adaptiveANC && state.ancLevel == .light)
+                    let isDeep = (state.ancMode == .anc && !state.adaptiveANC && state.ancLevel == .deep)
+                    let isOff = (state.ancMode == .off)
+
+                    Button(intent: WidgetSetANCLevelIntent(level: .light)) {
+                        segmentPill(
+                            title: "轻度",
+                            symbol: "waveform.circle",
+                            isSelected: isLight,
+                            activeColor: appleBlue
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(intent: WidgetSetANCLevelIntent(level: .deep)) {
+                        segmentPill(
+                            title: "深度",
+                            symbol: "waveform.circle.fill",
+                            isSelected: isDeep,
+                            activeColor: appleBlue
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(intent: WidgetSetANCIntent(mode: .off)) {
+                        segmentPill(
+                            title: "关闭",
+                            symbol: "person.fill",
+                            isSelected: isOff,
+                            activeColor: .white.opacity(0.26)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(3.5)
+                .background(Capsule().fill(.white.opacity(0.11)))
+                .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.7))
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func segmentPill(title: String, symbol: String, isSelected: Bool, activeColor: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .semibold))
+            Text(title)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(isSelected ? .white : .white.opacity(0.76))
+        .frame(maxWidth: .infinity)
+        .frame(height: 36)
+        .background {
+            if isSelected {
+                Capsule()
+                    .fill(activeColor)
+                    .overlay(
+                        Capsule().stroke(.white.opacity(0.3), lineWidth: 0.6)
+                    )
+            }
+        }
+        .contentShape(Capsule())
+    }
+}
+
+// MARK: - 4. 桌面 2x2 查找耳机小组件（上：两侧耳机 ｜ 下左：仅左侧 ｜ 下右：仅右侧）
 struct BudsFindWidget: Widget {
     let kind = "BudsFindWidget"
 
@@ -475,76 +670,100 @@ private struct BudsControlValueProvider: ControlValueProvider {
     }
 }
 
-// MARK: - 5. 聆听模式控制中心组件（支持在编辑模式下自由拉成 2x1 长条或 2x2 大块）
-struct BudsQuickANCTransControl: ControlWidget {
+// MARK: - 5. 聆听模式控制中心组件（4 颗单意互斥高亮开关：最多亮 1 颗，全灭 = 关闭）
+struct BudsDeepANCControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(
-            kind: "com.oufan.budslink.control.quick_anc_trans",
+            kind: "com.oufan.budslink.control.deep_anc",
             provider: BudsControlValueProvider()
         ) { state in
-            let isANC = state.ancMode == .anc
+            let isOn = (state.ancMode == .anc && !state.adaptiveANC && state.ancLevel == .deep)
             ControlWidgetToggle(
-                "降噪 / 通透",
-                isOn: isANC,
-                action: SetQuickANCTransIntent()
-            ) { isOn in
+                "深度降噪",
+                isOn: isOn,
+                action: SetDeepANCControlIntent()
+            ) { on in
                 Label(
-                    isOn ? "深度降噪" : "环境通透",
-                    systemImage: isOn ? "person.crop.circle.fill" : "person.and.background.dotted"
+                    on ? "已开启" : "降噪",
+                    systemImage: "person.crop.circle.fill"
                 )
             }
             .tint(Color(red: 0.04, green: 0.52, blue: 1.0))
         }
-        .displayName("降噪 / 通透 (2×1)")
-        .description("一键在深度降噪与环境增强通透间切换（编辑模式右下角可拉成 2×1）")
+        .displayName("深度降噪")
+        .description("单意互斥开关：开启为深度降噪，再点关闭")
     }
 }
 
-struct BudsTransparencySubModeControl: ControlWidget {
+struct BudsLightANCControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(
-            kind: "com.oufan.budslink.control.trans_submode",
+            kind: "com.oufan.budslink.control.light_anc",
             provider: BudsControlValueProvider()
         ) { state in
-            let isVoice = (state.ancMode == .transparency && state.transparencySubMode == .voiceEnhance)
+            let isOn = (state.ancMode == .anc && !state.adaptiveANC && state.ancLevel == .light)
             ControlWidgetToggle(
-                "通透增强",
-                isOn: isVoice,
-                action: SetTransparencySubModeIntent()
-            ) { isOn in
+                "轻度降噪",
+                isOn: isOn,
+                action: SetLightANCControlIntent()
+            ) { on in
                 Label(
-                    isOn ? "人声增强" : "环境增强",
-                    systemImage: isOn ? "person.wave.2.fill" : "person.and.background.dotted"
-                )
-            }
-            .tint(.cyan)
-        }
-        .displayName("通透增强 (2×1)")
-        .description("在人声增强通透与环境增强通透间切换（建议拉成 2×1）")
-    }
-}
-
-struct BudsANCLevelControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(
-            kind: "com.oufan.budslink.control.anc_level",
-            provider: BudsControlValueProvider()
-        ) { state in
-            let isDeep = (state.ancMode == .anc && state.ancLevel == .deep)
-            ControlWidgetToggle(
-                "降噪深度",
-                isOn: isDeep,
-                action: SetANCLevelIntent()
-            ) { isOn in
-                Label(
-                    isOn ? "深度降噪" : "轻度降噪",
-                    systemImage: isOn ? "waveform.circle.fill" : "waveform.circle"
+                    on ? "已开启" : "降噪",
+                    systemImage: on ? "waveform.circle.fill" : "waveform.circle"
                 )
             }
             .tint(.indigo)
         }
-        .displayName("降噪强度 (2×1)")
-        .description("在深度降噪与轻度降噪间切换（建议拉成 2×1）")
+        .displayName("轻度降噪")
+        .description("单意互斥开关：开启为轻度降噪，再点关闭")
+    }
+}
+
+struct BudsAmbientTransControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(
+            kind: "com.oufan.budslink.control.ambient_trans",
+            provider: BudsControlValueProvider()
+        ) { state in
+            let isOn = (state.ancMode == .transparency && state.transparencySubMode == .ambientEnhance)
+            ControlWidgetToggle(
+                "环境通透",
+                isOn: isOn,
+                action: SetAmbientTransControlIntent()
+            ) { on in
+                Label(
+                    on ? "已开启" : "通透",
+                    systemImage: "person.and.background.dotted"
+                )
+            }
+            .tint(.cyan)
+        }
+        .displayName("环境增强通透")
+        .description("单意互斥开关：开启为环境增强通透，再点关闭")
+    }
+}
+
+struct BudsVoiceTransControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(
+            kind: "com.oufan.budslink.control.voice_trans",
+            provider: BudsControlValueProvider()
+        ) { state in
+            let isOn = (state.ancMode == .transparency && state.transparencySubMode == .voiceEnhance)
+            ControlWidgetToggle(
+                "人声通透",
+                isOn: isOn,
+                action: SetVoiceTransControlIntent()
+            ) { on in
+                Label(
+                    on ? "已开启" : "通透",
+                    systemImage: "person.wave.2.fill"
+                )
+            }
+            .tint(.teal)
+        }
+        .displayName("人声增强通透")
+        .description("单意互斥开关：开启为人声增强通透，再点关闭")
     }
 }
 

@@ -762,9 +762,9 @@ struct ContentView: View {
 
             if showGuide {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("1. 控制中心 2×1 长条开关：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，把「降噪 / 通透」「通透增强」「降噪强度」「耳机独立录音」在编辑模式拖右下角拉成 2×1 液态玻璃长条开关。")
+                    Text("1. 控制中心单意互斥开关：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，放入「深度降噪」「轻度降噪」「环境通透」「人声通透」（最多亮 1 颗，全灭=关闭），以及「耳机独立录音」。")
                     Text("2. 控制中心拼装 2×2 查找模块：上面放一个拉成 2×1 的「查找双耳」，下面并排两个 1×1「查找左耳」「查找右耳」。")
-                    Text("3. 主屏幕桌面：长按桌面 -> + -> BudsLink，可添加「耳机状态 (4×2)」与全新「查找耳机 (2×2)」卡片。")
+                    Text("3. 主屏幕桌面：长按桌面 -> + -> BudsLink，新增「精细控制面板 (4×2)」双排分段胶囊拉条（环境/人声通透 + 轻度/深度降噪/关闭 + 录音）以及「查找耳机 (2×2)」卡片。")
                     Text("4. 自动弹灵动岛：快捷指令自动化里，在「在灵动岛显示耳机状态」后紧跟「前往主屏幕」。")
                 }
                 .font(.system(size: 12))
@@ -811,7 +811,7 @@ struct ContentView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.white)
                     Spacer()
-                    Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0")")
+                    Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.1")")
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(Color(white: 0.52))
                     Image(systemName: "chevron.right")
