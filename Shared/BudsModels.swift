@@ -105,7 +105,7 @@ public struct BudsState: Codable, Equatable, Sendable {
         isConnected: false,
         connectionSource: "等待连接",
         deviceName: "Xiaomi Buds 5 Pro Wi-Fi",
-        lastUpdated: Date(),
+        lastUpdated: Date(timeIntervalSince1970: 0),
         peripheralUUID: nil
     )
 

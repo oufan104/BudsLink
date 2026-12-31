@@ -64,6 +64,7 @@ struct ContentView: View {
     @State private var heroVideoURL: URL? = Self.savedVideoURL()
     @State private var showGuide = false
     @State private var showLogs = false
+    @State private var showAbout = false
 
     // 120Hz 像素级跟手连续进度：0.0 = 通透, 1.0 = 降噪, 2.0 = 关闭
     @State private var dragFraction: CGFloat? = nil
@@ -162,6 +163,9 @@ struct ContentView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showAbout) {
+            AboutView()
         }
     }
 
@@ -509,6 +513,32 @@ struct ContentView: View {
                         .foregroundStyle(Color(white: 0.5))
                 }
                 .padding(.vertical, 11)
+            }
+            .buttonStyle(.plain)
+
+            Divider().background(.white.opacity(0.08))
+
+            Button {
+                haptic(.light)
+                showAbout = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 15.5))
+                        .foregroundStyle(Self.appleBlue)
+                        .frame(width: 24)
+                    Text("关于 BudsLink")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0")")
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Color(white: 0.52))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(white: 0.4))
+                }
+                .padding(.vertical, 12)
             }
             .buttonStyle(.plain)
         }

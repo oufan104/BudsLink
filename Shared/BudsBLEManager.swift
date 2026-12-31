@@ -83,6 +83,13 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         }
     }
 
+    public func syncLiveActivitiesAsync() async {
+        let contentState = BudsActivityAttributes.ContentState(from: state)
+        for activity in Activity<BudsActivityAttributes>.activities {
+            await activity.update(ActivityContent(state: contentState, staleDate: nil))
+        }
+    }
+
     public func startDiscoveryAndConnect() {
         guard central.state == .poweredOn else { return }
 
@@ -183,7 +190,12 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         if writeChar != nil, peripheral?.state == .connected {
             await MainActor.run {
                 self.send(action)
-                self.commitState(reloadWidgets: true)
+            }
+            // 先等 ActivityKit 状态真正落盘，再刷新桌面小组件，彻底消除胶囊蓝块滞后/不动
+            await syncLiveActivitiesAsync()
+            await MainActor.run {
+                SharedStore.saveState(self.state)
+                WidgetCenter.shared.reloadAllTimelines()
             }
             // 给 CoreBluetooth 留出 300ms 缓冲，避免后台 Intent 立即退出导致空中丢包
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -204,8 +216,13 @@ public final class BudsBLEManager: NSObject, ObservableObject {
                 }
             }
         }
+        // 无论是否冷启动连接成功，都确保 ActivityKit 更新完毕后再触发小组件刷新
+        await syncLiveActivitiesAsync()
+        await MainActor.run {
+            SharedStore.saveState(self.state)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         if sent {
-            // 确保蓝牙帧真正发出再让系统挂起进程
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
         return sent

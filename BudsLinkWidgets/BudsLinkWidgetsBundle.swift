@@ -45,9 +45,8 @@ struct BudsLiveActivityWidget: Widget {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 42, height: 42)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 0.6))
+                        .frame(width: 44, height: 44)
+                        .shadow(color: .black.opacity(0.42), radius: 5, y: 2)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.attributes.deviceName)
@@ -81,8 +80,8 @@ struct BudsLiveActivityWidget: Widget {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 34, height: 34)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .frame(width: 38, height: 38)
+                        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
                         .padding(.leading, 4)
                 }
 
@@ -219,10 +218,8 @@ struct BudsTimelineProvider: TimelineProvider {
             state.eqMode = live.eqMode
             state.spatialAudio = live.spatialAudio
             state.isConnected = live.isConnected
-            // 如果灵动岛状态与本地存储不同，优先取较新的（小组件刚点击后的 10 秒内以本地为准）
-            if Date().timeIntervalSince(state.lastUpdated) > 10 {
-                state.ancMode = live.ancMode
-            }
+            // 无条件同步灵动岛最新降噪模式（因为主 App 切换时会先 await 更新灵动岛再刷小组件）
+            state.ancMode = live.ancMode
         }
         return state
     }
@@ -277,8 +274,8 @@ private struct BudsStatusWidgetView: View {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 38, height: 38)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(width: 40, height: 40)
+                        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
                     Spacer()
                     ListeningModeIcon(mode: state.ancMode, size: 22, color: appleBlue)
                 }
@@ -298,8 +295,8 @@ private struct BudsStatusWidgetView: View {
                     Image("BudsThumb")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .frame(width: 46, height: 46)
+                        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Xiaomi Buds 5 Pro Wi-Fi")
