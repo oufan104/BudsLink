@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import PhotosUI
+import UIKit
 
 struct HeroVideoTransferable: Transferable {
     let url: URL
@@ -24,18 +25,95 @@ final class LoopingVideoPlayerView: UIView {
     private var queuePlayer: AVQueuePlayer?
     private var playerLooper: AVPlayerLooper?
     private var playerLayer: AVPlayerLayer?
+    private var tracksObservation: NSKeyValueObservation?
+    private var foregroundObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        registerLifecycleObservers()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        registerLifecycleObservers()
+    }
+
+    deinit {
+        if let obs = foregroundObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        if let obs = activeObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        stop()
+    }
+
+    private func registerLifecycleObservers() {
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.resumeIfNeeded()
+        }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.resumeIfNeeded()
+        }
+    }
+
+    private func ensureAmbientAudioSession() {
+        // 绝不调用 setActive(true)，只声明 .ambient + .mixWithOthers，零打断背景音乐
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+    }
+
+    private func disableAudioTracks(in item: AVPlayerItem) {
+        for track in item.tracks where track.assetTrack?.mediaType == .audio {
+            track.isEnabled = false
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         playerLayer?.frame = bounds
     }
 
+    func resumeIfNeeded() {
+        ensureAmbientAudioSession()
+        guard let player = queuePlayer else { return }
+        player.isMuted = true
+        player.volume = 0
+        if player.timeControlStatus != .playing {
+            player.play()
+        }
+    }
+
     func load(url: URL) {
         stop()
-        let item = AVPlayerItem(url: url)
-        let player = AVQueuePlayer(playerItem: item)
+        ensureAmbientAudioSession()
+
+        let asset = AVURLAsset(url: url)
+        let item = AVPlayerItem(asset: asset)
+        disableAudioTracks(in: item)
+
+        // 监听轨道加载完成后立即禁用所有音轨，彻底切断音频管线
+        tracksObservation = item.observe(\.status, options: [.new, .initial]) { [weak self] observedItem, _ in
+            DispatchQueue.main.async {
+                self?.disableAudioTracks(in: observedItem)
+            }
+        }
+
+        let player = AVQueuePlayer()
         player.isMuted = true
+        player.volume = 0
+        player.automaticallyWaitsToMinimizeStalling = false
         player.preventsDisplaySleepDuringVideoPlayback = false
+        player.actionAtItemEnd = .none
+
         let looper = AVPlayerLooper(player: player, templateItem: item)
         let layer = AVPlayerLayer(player: player)
         layer.videoGravity = .resizeAspectFill
@@ -50,6 +128,8 @@ final class LoopingVideoPlayerView: UIView {
     }
 
     func stop() {
+        tracksObservation?.invalidate()
+        tracksObservation = nil
         queuePlayer?.pause()
         playerLooper = nil
         queuePlayer = nil
