@@ -1,9 +1,15 @@
-name: Build Unsigned IPA
+name: Build Unsigned IPA & Publish AltStore Source
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "altstore-source.json"
+      - "README.md"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -12,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Select latest installed Xcode
         run: |
@@ -79,3 +87,59 @@ jobs:
           name: BudsLink-IPA
           path: BudsLink.ipa
           if-no-files-found: error
+
+      - name: Publish GitHub Release & Update altstore-source.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -m1 'MARKETING_VERSION:' project.yml | sed 's/.*"\(.*\)".*/\1/')
+          BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION:' project.yml | sed 's/.*"\(.*\)".*/\1/')
+          TAG="v${VERSION}-b${BUILD}"
+          SIZE=$(stat -f%z BudsLink.ipa)
+          SHA256=$(shasum -a 256 BudsLink.ipa | awk '{print $1}')
+          DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          NOTES=$(git log -1 --pretty=%s)
+
+          echo "Publishing tag=$TAG version=$VERSION build=$BUILD size=$SIZE sha256=$SHA256"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" BudsLink.ipa --clobber
+          else
+            gh release create "$TAG" BudsLink.ipa \
+              --title "BudsLink v${VERSION} (Build ${BUILD})" \
+              --notes "$NOTES"
+          fi
+
+          DL_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/BudsLink.ipa"
+
+          python3 - "$VERSION" "$BUILD" "$DATE" "$NOTES" "$DL_URL" "$SIZE" "$SHA256" << 'PY'
+          import json, sys
+          version, build, date_str, notes, dl_url, size_str, sha256 = sys.argv[1:8]
+          with open("altstore-source.json", "r", encoding="utf-8") as f:
+              src = json.load(f)
+          new_entry = {
+              "version": version,
+              "buildVersion": build,
+              "date": date_str,
+              "localizedDescription": notes,
+              "downloadURL": dl_url,
+              "size": int(size_str),
+              "sha256": sha256,
+              "minOSVersion": "18.0"
+          }
+          versions = src["apps"][0]["versions"]
+          versions = [v for v in versions if not (v.get("version") == version and v.get("buildVersion") == build)]
+          versions.insert(0, new_entry)
+          src["apps"][0]["versions"] = versions[:10]
+          with open("altstore-source.json", "w", encoding="utf-8") as f:
+              json.dump(src, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore-source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update altstore-source.json for ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi

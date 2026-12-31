@@ -1,0 +1,40 @@
+{
+  "name": "BudsLink",
+  "subtitle": "Xiaomi Buds 5 Pro Wi-Fi 原生控制伴侣",
+  "description": "Oufan 自建的 BudsLink 官方 AltStore 更新源，自动同步最新构建版本。",
+  "identifier": "com.oufan.budslink.source",
+  "sourceURL": "https://raw.githubusercontent.com/oufan104/BudsLink/main/altstore-source.json",
+  "iconURL": "https://raw.githubusercontent.com/oufan104/BudsLink/main/BudsLink/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "tintColor": "#0A84FF",
+  "apps": [
+    {
+      "name": "BudsLink",
+      "bundleIdentifier": "com.oufan.budslink",
+      "developerName": "Oufan",
+      "subtitle": "Xiaomi Buds 5 Pro Wi-Fi · 液态玻璃 · 灵动岛 · 控制中心",
+      "localizedDescription": "专为 Xiaomi Buds 5 Pro Wi-Fi 打造的原生 iOS 伴侣：零握手 BLE 直连，支持三电量实时读取、120Hz 液态玻璃聆听模式拉条（通透/降噪/关闭）、Harman AudioEFX/哈曼大师音效快切、沉浸声开关、iOS 26 液态玻璃锁屏实时活动、灵动岛与控制中心原生按钮。",
+      "iconURL": "https://raw.githubusercontent.com/oufan104/BudsLink/main/BudsLink/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.2.0",
+          "buildVersion": "3",
+          "date": "2026-12-31T13:40:00+01:00",
+          "localizedDescription": "V1.2：锁屏升级 iOS 26 原厂液态玻璃、主 App 120Hz 像素级跟手拉条、修复控制中心问号图标为原生 SF Symbols。",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.2.0/BudsLink.ipa",
+          "size": 2373366,
+          "sha256": "8052aec7b336945e05eae61e132337c1898c003e29dd9fabfeecaf43d747a2ba",
+          "minOSVersion": "18.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "BudsLink 需要使用低功耗蓝牙来读取 Xiaomi Buds 5 Pro Wi-Fi 的电量并控制降噪、音效与沉浸声。"
+        }
+      }
+    }
+  ],
+  "news": []
+}
