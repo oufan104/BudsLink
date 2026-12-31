@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.2.2",
+          "buildVersion": "5",
+          "date": "2026-12-31T13:03:58Z",
+          "localizedDescription": "V1.2.2: Non-interrupting ambient looping hero video (disable audio tracks + mixWithOthers + foreground auto-resume)",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.2.2-b5/BudsLink.ipa",
+          "size": 2385393,
+          "sha256": "616dd1a28f3875414b3326bcca2330aca160a212846fb7a5201369166e03d1b0",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.2.1",
           "buildVersion": "4",
           "date": "2026-12-31T12:53:41Z",
