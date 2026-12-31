@@ -62,11 +62,11 @@ jobs:
           plutil -p "$EXT_PATH/Info.plist"
           plutil -p "$EXT_PATH/Info.plist" | grep -q "com.apple.widgetkit-extension"
 
-          echo "=== Applying ad-hoc codesign with entitlements ==="
-          codesign --force --sign - --entitlements BudsLinkWidgets/BudsLinkWidgets.entitlements "$EXT_PATH"
-          codesign --force --sign - --entitlements BudsLink/BudsLink.entitlements "$APP_PATH"
-          codesign -dv --entitlements :- "$APP_PATH"
-          codesign -dv --entitlements :- "$EXT_PATH"
+          echo "=== Applying clean ad-hoc codesign (no App Groups for free Apple ID) ==="
+          codesign --force --sign - "$EXT_PATH"
+          codesign --force --sign - "$APP_PATH"
+          codesign -dv "$APP_PATH" 2>&1 || true
+          codesign -dv "$EXT_PATH" 2>&1 || true
 
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
