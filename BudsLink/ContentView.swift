@@ -2,20 +2,76 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
+// MARK: - iOS 26 原生 Liquid Glass 兼容修饰符
+extension View {
+    @ViewBuilder
+    func liquidGlassCard(cornerRadius: CGFloat = 22, tint: Color? = nil) -> some View {
+        if #available(iOS 26.0, *) {
+            if let tint {
+                self.glassEffect(.regular.tint(tint), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            } else {
+                self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            }
+        } else {
+            self
+                .background(
+                    ZStack {
+                        Color(red: 28/255, green: 28/255, blue: 30/255).opacity(0.8)
+                        if let tint {
+                            tint.opacity(0.18)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(.white.opacity(0.1), lineWidth: 0.8)
+                )
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassCapsule(tint: Color? = nil, interactive: Bool = true) -> some View {
+        if #available(iOS 26.0, *) {
+            if let tint {
+                self.glassEffect(
+                    interactive ? .regular.tint(tint).interactive() : .regular.tint(tint),
+                    in: .capsule
+                )
+            } else {
+                self.glassEffect(
+                    interactive ? .regular.interactive() : .regular,
+                    in: .capsule
+                )
+            }
+        } else {
+            self
+                .background(
+                    Capsule().fill(tint ?? .white.opacity(0.12))
+                )
+                .overlay(
+                    Capsule().stroke(.white.opacity(0.18), lineWidth: 0.8)
+                )
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var ble: BudsBLEManager
-    @Namespace private var ancNamespace
 
     @State private var liveIslandOn = LiveActivityManager.isActive
     @State private var selectedVideoItem: PhotosPickerItem?
     @State private var heroVideoURL: URL? = Self.savedVideoURL()
     @State private var showGuide = false
     @State private var showLogs = false
-    @State private var dragHoverMode: ANCMode? = nil
+
+    // 120Hz 像素级跟手连续进度：0.0 = 通透, 1.0 = 降噪, 2.0 = 关闭
+    @State private var dragFraction: CGFloat? = nil
+    @State private var lastHapticIndex: Int = 1
+    @State private var isDraggingSlider = false
 
     private static let appleBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
     private static let appleGreen = Color(red: 0.19, green: 0.82, blue: 0.35)
-    private static let cardBg = Color(red: 28/255, green: 28/255, blue: 30/255).opacity(0.82)
     private static let orderedModes: [ANCMode] = [.transparency, .anc, .off]
 
     private static func savedVideoURL() -> URL? {
@@ -28,6 +84,10 @@ struct ContentView: View {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
+    private func index(for mode: ANCMode) -> Int {
+        Self.orderedModes.firstIndex(of: mode) ?? 1
+    }
+
     private func displayLabel(for mode: ANCMode) -> String {
         switch mode {
         case .transparency: return "通透模式"
@@ -38,13 +98,21 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // 方案 A · 纯黑 OLED + 极克制苹果蓝顶部氛围光
+            // 纯黑 OLED 底 + 极克制苹果蓝环境光（衬托 Liquid Glass 折射）
             Color.black.ignoresSafeArea()
             RadialGradient(
-                colors: [Self.appleBlue.opacity(0.14), .clear],
-                center: UnitPoint(x: 0.5, y: 0.12),
+                colors: [Self.appleBlue.opacity(0.22), Color(red: 0.12, green: 0.25, blue: 0.55).opacity(0.08), .clear],
+                center: UnitPoint(x: 0.5, y: 0.14),
                 startRadius: 20,
-                endRadius: 340
+                endRadius: 420
+            )
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: [Color(red: 0.06, green: 0.36, blue: 0.82).opacity(0.14), .clear],
+                center: UnitPoint(x: 0.5, y: 0.58),
+                startRadius: 10,
+                endRadius: 260
             )
             .ignoresSafeArea()
 
@@ -71,7 +139,7 @@ struct ContentView: View {
                         logDrawer
                     }
 
-                    Spacer(minLength: 24)
+                    Spacer(minLength: 26)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -79,6 +147,7 @@ struct ContentView: View {
         }
         .onAppear {
             liveIslandOn = LiveActivityManager.isActive
+            lastHapticIndex = index(for: ble.state.ancMode)
             if ble.bluetoothState == .poweredOn && !ble.state.isConnected {
                 ble.startDiscoveryAndConnect()
             }
@@ -112,17 +181,16 @@ struct ContentView: View {
                         .frame(width: 6.5, height: 6.5)
                     Text(ble.state.connectionSource)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Color(white: 0.72))
+                        .foregroundStyle(Color(white: 0.78))
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color(white: 0.6))
+                        .foregroundStyle(Color(white: 0.66))
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(Self.cardBg, in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.1), lineWidth: 0.7))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6.5)
             }
             .buttonStyle(.plain)
+            .liquidGlassCapsule(interactive: true)
         }
         .padding(.horizontal, 2)
     }
@@ -132,11 +200,11 @@ struct ContentView: View {
             HStack {
                 Text("实时电量")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.62))
+                    .foregroundStyle(Color(white: 0.68))
                 Spacer()
                 Text(ble.state.isConnected ? "GATT 同步" : "FD2D 广播读取")
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color(white: 0.48))
+                    .foregroundStyle(Color(white: 0.5))
             }
 
             HStack(spacing: 10) {
@@ -158,122 +226,122 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .background(Self.cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.white.opacity(0.09), lineWidth: 0.8)
-        )
+        .liquidGlassCard(cornerRadius: 24)
     }
 
-    // 1:1 复刻苹果原生 AirPods Pro「聆听模式」大胶囊拉条（左通透 ｜ 中降噪 ｜ 右关闭，支持点按与手指滑动）
+    // 120Hz 像素级跟手 + iOS 26 原生 Liquid Glass 聆听模式胶囊拉条（左：通透模式 ｜ 中：降噪 ｜ 右：关闭）
     private var listeningModeCard: some View {
-        let activeMode = dragHoverMode ?? ble.state.ancMode
+        let currentFloat = dragFraction ?? CGFloat(index(for: ble.state.ancMode))
+        let highlightedIdx = max(0, min(2, Int(round(currentFloat))))
+        let highlightedMode = Self.orderedModes[highlightedIdx]
 
         return VStack(spacing: 12) {
             HStack {
                 Text("聆听模式")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.72))
+                    .foregroundStyle(Color(white: 0.78))
                 Spacer()
-                Text("可左右滑动或点按切换")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color(white: 0.46))
+                Text(isDraggingSlider ? displayLabel(for: highlightedMode) : "跟手滑动或点按切换")
+                    .font(.system(size: 10.5, weight: isDraggingSlider ? .semibold : .medium))
+                    .foregroundStyle(isDraggingSlider ? Self.appleBlue : Color(white: 0.48))
             }
 
             VStack(spacing: 8) {
                 GeometryReader { geo in
-                    let width = max(1, geo.size.width)
-                    let slotWidth = (width - 8) / 3.0
+                    let totalW = max(1, geo.size.width)
+                    let inset: CGFloat = 4
+                    let slotW = (totalW - inset * 2) / 3.0
+                    let thumbOffsetX = inset + currentFloat * slotW
 
                     ZStack(alignment: .leading) {
-                        // 外层毛玻璃胶囊轨道
+                        // 外层液态玻璃胶囊轨道
                         Capsule()
-                            .fill(.white.opacity(0.11))
-                            .overlay(
-                                Capsule()
-                                    .stroke(.white.opacity(0.18), lineWidth: 0.8)
-                            )
+                            .fill(.clear)
+                            .liquidGlassCapsule(interactive: false)
 
-                        // 三个按钮槽位
+                        // 连续跟手液态玻璃苹果蓝滑块
+                        Capsule()
+                            .fill(Self.appleBlue.opacity(0.92))
+                            .frame(width: slotW, height: 54)
+                            .scaleEffect(isDraggingSlider ? 1.07 : 1.0)
+                            .shadow(color: Self.appleBlue.opacity(isDraggingSlider ? 0.58 : 0.35), radius: isDraggingSlider ? 14 : 8, y: 2)
+                            .liquidGlassCapsule(tint: Self.appleBlue.opacity(0.45), interactive: true)
+                            .offset(x: thumbOffsetX)
+                            .animation(
+                                isDraggingSlider ? nil : .interactiveSpring(response: 0.28, dampingFraction: 0.78),
+                                value: thumbOffsetX
+                            )
+                            .animation(.easeOut(duration: 0.16), value: isDraggingSlider)
+
+                        // 3 个 1:1 苹果原生聆听模式图标
                         HStack(spacing: 0) {
-                            ForEach(Self.orderedModes, id: \.rawValue) { mode in
-                                let isSelected = activeMode == mode
-                                Button {
-                                    haptic(.medium)
-                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
-                                        ble.send(.setANC(mode))
-                                    }
-                                } label: {
-                                    ZStack {
-                                        if isSelected {
-                                            Capsule()
-                                                .fill(Self.appleBlue)
-                                                .shadow(color: Self.appleBlue.opacity(0.45), radius: 10, x: 0, y: 2)
-                                                .padding(4)
-                                                .matchedGeometryEffect(id: "listeningThumb", in: ancNamespace)
-                                        }
-                                        ListeningModeIcon(
-                                            mode: mode,
-                                            size: 28,
-                                            color: isSelected ? .white : Color(white: 0.82)
-                                        )
-                                    }
-                                    .frame(width: slotWidth, height: 54)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
+                            ForEach(0..<3, id: \.self) { idx in
+                                let mode = Self.orderedModes[idx]
+                                let isSelected = highlightedIdx == idx
+                                ListeningModeIcon(
+                                    mode: mode,
+                                    size: 28,
+                                    color: isSelected ? .white : Color(white: 0.84)
+                                )
+                                .frame(width: slotW, height: 54)
                             }
                         }
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, inset)
                     }
+                    .frame(width: totalW, height: 62)
                     .contentShape(Capsule())
                     .gesture(
-                        DragGesture(minimumDistance: 6)
+                        DragGesture(minimumDistance: 0)
                             .onChanged { value in
-                                let ratio = max(0, min(0.999, value.location.x / width))
-                                let index = Int(ratio * 3.0)
-                                let hovered = Self.orderedModes[index]
-                                if hovered != (dragHoverMode ?? ble.state.ancMode) {
+                                let clampedX = max(inset, min(totalW - inset, value.location.x))
+                                let frac = max(0, min(2, (clampedX - inset - slotW * 0.5) / slotW))
+                                if !isDraggingSlider {
+                                    isDraggingSlider = true
+                                }
+                                dragFraction = frac
+
+                                let idx = max(0, min(2, Int(round(frac))))
+                                if idx != lastHapticIndex {
+                                    lastHapticIndex = idx
                                     UISelectionFeedbackGenerator().selectionChanged()
-                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.8)) {
-                                        dragHoverMode = hovered
-                                    }
                                 }
                             }
                             .onEnded { value in
-                                let ratio = max(0, min(0.999, value.location.x / width))
-                                let index = Int(ratio * 3.0)
-                                let chosen = Self.orderedModes[index]
-                                dragHoverMode = nil
-                                if chosen != ble.state.ancMode {
+                                let clampedX = max(0, min(totalW, value.location.x))
+                                let rawIdx = Int(max(0, min(2, floor((clampedX / totalW) * 3.0))))
+                                let targetMode = Self.orderedModes[rawIdx]
+
+                                withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.78)) {
+                                    isDraggingSlider = false
+                                    dragFraction = nil
+                                }
+
+                                if targetMode != ble.state.ancMode {
+                                    lastHapticIndex = rawIdx
                                     haptic(.medium)
-                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
-                                        ble.send(.setANC(chosen))
-                                    }
+                                    ble.send(.setANC(targetMode))
+                                } else {
+                                    haptic(.soft)
                                 }
                             }
                     )
                 }
                 .frame(height: 62)
 
-                // 胶囊正下方 3 个模式标签
                 HStack(spacing: 0) {
-                    ForEach(Self.orderedModes, id: \.rawValue) { mode in
-                        let isSelected = activeMode == mode
+                    ForEach(0..<3, id: \.self) { idx in
+                        let mode = Self.orderedModes[idx]
+                        let isSelected = highlightedIdx == idx
                         Text(displayLabel(for: mode))
                             .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? .white : Color(white: 0.56))
+                            .foregroundStyle(isSelected ? .white : Color(white: 0.58))
                             .frame(maxWidth: .infinity)
                     }
                 }
             }
         }
         .padding(14)
-        .background(Self.cardBg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(.white.opacity(0.09), lineWidth: 0.8)
-        )
+        .liquidGlassCard(cornerRadius: 24)
     }
 
     private var dualAudioTiles: some View {
@@ -298,7 +366,7 @@ struct ContentView: View {
                 ble.send(.setSpatial(!ble.state.spatialAudio))
             } label: {
                 AudioFeatureTile(
-                    icon: "spatial.capture.fill",
+                    icon: "person.wave.2.fill",
                     title: "沉浸声",
                     subtitle: "空间音频声场",
                     badge: ble.state.spatialAudio ? "已开启" : "已关闭",
@@ -411,12 +479,12 @@ struct ContentView: View {
 
             if showGuide {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("1. 控制中心：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，把「通透模式」「降噪」「关闭」3 个按钮并排拖到音量条下方。")
-                    Text("2. 操作按钮：设置 -> 操作按钮 -> 快捷指令 -> 选择「循环切换聆听模式」。")
-                    Text("3. 自动弹灵动岛：快捷指令 -> 自动化 -> 蓝牙 -> Xiaomi Buds 5 Pro -> 已连接 -> 立即运行 -> 添加「在灵动岛显示耳机状态」。")
+                    Text("1. 控制中心：下拉点左上角 + -> 添加控制 -> 搜 BudsLink，把「通透模式」「降噪」「关闭」3 个原生图标按钮并排摆在音量条下方（可再放一个沉浸声凑满 4 格一排）。")
+                    Text("2. 自动弹灵动岛不留前台：快捷指令自动化里，在「在灵动岛显示耳机状态」后面再加一个系统动作「前往主屏幕」，连耳机后 0.3 秒闪建灵动岛并自动退回桌面。")
+                    Text("3. 操作按钮：设置 -> 操作按钮 -> 快捷指令 -> 选择「循环切换聆听模式」。")
                 }
                 .font(.system(size: 12))
-                .foregroundStyle(Color(white: 0.62))
+                .foregroundStyle(Color(white: 0.65))
                 .padding(.bottom, 12)
             }
 
@@ -445,11 +513,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
-        .background(Self.cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.white.opacity(0.09), lineWidth: 0.8)
-        )
+        .liquidGlassCard(cornerRadius: 22)
     }
 
     private var logDrawer: some View {
@@ -476,11 +540,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(.white.opacity(0.08), lineWidth: 0.7)
-        )
+        .liquidGlassCard(cornerRadius: 16)
     }
 }
 
@@ -495,7 +555,7 @@ private struct BatteryRingItem: View {
     }
 
     private var ringColor: Color {
-        guard let level else { return .white.opacity(0.15) }
+        guard let level else { return .white.opacity(0.16) }
         if charging { return Color(red: 0.19, green: 0.82, blue: 0.35) }
         if level <= 20 { return .red }
         if level <= 35 { return .orange }
@@ -506,12 +566,12 @@ private struct BatteryRingItem: View {
         VStack(spacing: 7) {
             ZStack {
                 Circle()
-                    .stroke(.white.opacity(0.11), lineWidth: 4.5)
+                    .stroke(.white.opacity(0.14), lineWidth: 4.5)
                 Circle()
                     .trim(from: 0, to: progress)
                     .stroke(ringColor, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.easeOut(duration: 0.4), value: progress)
+                    .animation(.easeOut(duration: 0.35), value: progress)
 
                 if let level {
                     HStack(spacing: 1) {
@@ -534,14 +594,14 @@ private struct BatteryRingItem: View {
 
             Text(label)
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(Color(white: 0.6))
+                .foregroundStyle(Color(white: 0.65))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
-        .background(.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(.white.opacity(0.05), lineWidth: 0.6)
+                .stroke(.white.opacity(0.07), lineWidth: 0.6)
         )
     }
 }
@@ -561,16 +621,16 @@ private struct AudioFeatureTile: View {
             HStack {
                 Image(systemName: icon)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle((isActive || alwaysTintIcon) ? .white : Color(white: 0.78))
+                    .foregroundStyle((isActive || alwaysTintIcon) ? .white : Color(white: 0.8))
                     .frame(width: 32, height: 32)
                     .background(
-                        (isActive || alwaysTintIcon) ? appleBlue : .white.opacity(0.1),
+                        (isActive || alwaysTintIcon) ? appleBlue : .white.opacity(0.12),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
                 Spacer()
                 Text(badge)
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(isActive ? appleBlue : Color(white: 0.52))
+                    .foregroundStyle(isActive ? appleBlue : Color(white: 0.56))
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -579,27 +639,11 @@ private struct AudioFeatureTile: View {
                     .foregroundStyle(.white)
                 Text(subtitle)
                     .font(.system(size: 11.5))
-                    .foregroundStyle(Color(white: 0.55))
+                    .foregroundStyle(Color(white: 0.58))
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                Color(red: 28/255, green: 28/255, blue: 30/255).opacity(0.84)
-                if isActive {
-                    LinearGradient(
-                        colors: [appleBlue.opacity(0.2), .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(isActive ? appleBlue.opacity(0.48) : .white.opacity(0.09), lineWidth: 0.9)
-        )
+        .liquidGlassCard(cornerRadius: 22, tint: isActive ? appleBlue.opacity(0.28) : nil)
     }
 }

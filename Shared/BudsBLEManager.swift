@@ -24,6 +24,7 @@ public final class BudsBLEManager: NSObject, ObservableObject {
     private var notifyChar: CBCharacteristic?
     private var snCounter: UInt8 = 1
     private var pendingOneShot: [UUID: (action: BudsCommandAction, continuation: CheckedContinuation<Bool, Never>)] = [:]
+    private var syncWorkItem: DispatchWorkItem?
 
     private static let timeFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -61,6 +62,16 @@ public final class BudsBLEManager: NSObject, ObservableObject {
             WidgetCenter.shared.reloadAllTimelines()
         }
         syncLiveActivities()
+    }
+
+    private func commitStateDebounced() {
+        syncWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.commitState(reloadWidgets: true)
+        }
+        syncWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
     }
 
     private func syncLiveActivities() {
@@ -146,7 +157,7 @@ public final class BudsBLEManager: NSObject, ObservableObject {
         p.writeValue(frame, for: w, type: .withoutResponse)
         appendLog("TX", BudsProtocol.hexString(frame))
         state.lastUpdated = Date()
-        commitState()
+        commitStateDebounced()
 
         if case .queryStatus = action {
             let audioQuery = BudsProtocol.cmdQueryAudioState(sn: nextSN())
