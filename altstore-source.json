@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.2.1",
+          "buildVersion": "4",
+          "date": "2026-12-31T12:53:41Z",
+          "localizedDescription": "V1.2.1: Replace Canvas with pure SwiftUI Shapes so lock screen icons render reliably, refine capsule track contrast",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.2.1-b4/BudsLink.ipa",
+          "size": 2380408,
+          "sha256": "0230d3f265703b89d35ebc3154f06bbcbc747d52911f43fb47deac06389d2bd1",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.2.0",
           "buildVersion": "3",
           "date": "2026-12-31T13:40:00+01:00",
