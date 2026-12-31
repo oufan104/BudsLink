@@ -1,0 +1,62 @@
+name: BudsLink
+options:
+  bundleIdPrefix: com.oufan
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+
+targets:
+  BudsLink:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: BudsLink
+      - path: Shared
+    info:
+      path: BudsLink/Info.plist
+    entitlements:
+      path: BudsLink/BudsLink.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.oufan.budslink
+        PRODUCT_NAME: BudsLink
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        SWIFT_EMIT_LOC_STRINGS: "NO"
+    dependencies:
+      - target: BudsLinkWidgets
+        embed: true
+
+  BudsLinkWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: BudsLinkWidgets
+      - path: Shared
+    info:
+      path: BudsLinkWidgets/Info.plist
+    entitlements:
+      path: BudsLinkWidgets/BudsLinkWidgets.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.oufan.budslink.widgets
+        PRODUCT_NAME: BudsLinkWidgets
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SWIFT_EMIT_LOC_STRINGS: "NO"
