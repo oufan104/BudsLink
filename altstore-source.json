@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.5.1",
+          "buildVersion": "9",
+          "date": "2026-12-31T14:45:27Z",
+          "localizedDescription": "V1.5.1: Replace confusing toggles with 4 mutually-exclusive Control Center switches + add 4x2 Pro segmented control bar Home Screen widget",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.5.1-b9/BudsLink.ipa",
+          "size": 2810226,
+          "sha256": "5b97d8af5f0b3900774c4c5ad5537e51a65af4ae506a4532093cb0156a1182a5",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.5.0",
           "buildVersion": "8",
           "date": "2026-12-31T14:29:43Z",
