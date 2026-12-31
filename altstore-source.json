@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.0",
+          "buildVersion": "7",
+          "date": "2026-12-31T13:41:19Z",
+          "localizedDescription": "V1.4.0: Formal About page (Oufan Zhou & Antigravity), true transparent RGBA BudsThumb, eliminate widget capsule sync race",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.4.0-b7/BudsLink.ipa",
+          "size": 2545400,
+          "sha256": "c1dd9ee303033fd722607418da7b5cc859d7c7336ad56fcfec7fd52ef0d47075",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.3.0",
           "buildVersion": "6",
           "date": "2026-12-31T13:29:18Z",
