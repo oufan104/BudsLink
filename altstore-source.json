@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.5.0",
+          "buildVersion": "8",
+          "date": "2026-12-31T14:29:43Z",
+          "localizedDescription": "fix(widgets): flatten WidgetBundle items for WidgetBundleBuilder",
+          "downloadURL": "https://github.com/oufan104/BudsLink/releases/download/v1.5.0-b8/BudsLink.ipa",
+          "size": 2744830,
+          "sha256": "b17c76c822a8764dc69f03d43b8e13bf3e8c7ed6bc3ff3d172253cc9845c4968",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.0",
           "buildVersion": "7",
           "date": "2026-12-31T13:41:19Z",
